@@ -6,6 +6,7 @@ import soundfile
 
 from characteranimator.config import PROJECT_ROOT
 from characteranimator.core.stage import StageContext, StageError
+from characteranimator.core.tools import locate
 from characteranimator.stages.timing_analyzer import TimingAnalyzer
 from characteranimator.stages.voice_source import VoiceSource
 from characteranimator.transcribing.recogniser import Transcript
@@ -63,6 +64,9 @@ def prepare_timing(tmp_path, script_text):
     (tmp_path / "script.txt").write_text(script_text, encoding="utf-8")
 
 
+@pytest.mark.skipif(
+    locate("rhubarb", None, PROJECT_ROOT) is None, reason="Rhubarb is not installed"
+)
 def test_timing_stage_writes_words_and_mouth_cues(tmp_path):
     prepare_timing(tmp_path, "[smug] hello there [angry] friend")
     heard = [

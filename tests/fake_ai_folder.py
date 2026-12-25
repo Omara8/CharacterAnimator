@@ -7,6 +7,7 @@ from characteranimator.voices.speaking_models import MODELS
 def install_engine(path) -> AiFolder:
     folder = AiFolder(path)
     (folder.packages / "torch").mkdir(parents=True)
+    folder.python.parent.mkdir(parents=True, exist_ok=True)
     folder.python.touch()
     return folder
 

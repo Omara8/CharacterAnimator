@@ -12,6 +12,7 @@ from PySide6.QtWidgets import QApplication, QPushButton
 from characteranimator.app.job_events import JobRequest
 from characteranimator.app.settings_store import SettingsStore
 from characteranimator.service import client
+from characteranimator.service.together import Together
 from characteranimator.window import launch
 from characteranimator.window.first_start import FirstStartWindow
 from characteranimator.window.health_monitor import HealthMonitor
@@ -34,6 +35,7 @@ def app(tmp_path, monkeypatch, live):
     monkeypatch.setattr(VoiceSettingsCard, "look", lambda _self: None)
     monkeypatch.setattr(client, "LiveClient", lambda: live)
     monkeypatch.setattr(launch, "LIVE_IS_SUPPORTED", True)
+    monkeypatch.setattr(Together, "is_on", lambda _self: False)
     (tmp_path / "config.yaml").write_text("first_start_done: true\n", encoding="utf-8")
     app = DesktopApp(tmp_path)
     app.start()

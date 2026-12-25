@@ -1,4 +1,5 @@
 import os
+import sys
 import threading
 from datetime import datetime, timedelta
 
@@ -88,6 +89,7 @@ def test_a_file_that_is_open_for_a_moment_does_not_stop_a_move(tmp_path):
     assert (moved / "portrait.png").is_file()
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Other systems move an open file")
 def test_a_file_that_stays_open_is_explained(tmp_path, monkeypatch):
     monkeypatch.setattr(files, "PATIENCE", 0.05)
     folder = tmp_path / "ada"
