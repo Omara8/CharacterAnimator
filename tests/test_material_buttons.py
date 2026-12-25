@@ -191,6 +191,7 @@ def test_segmented_continues_on_the_next_line(show, app, fitting, lines):
 
 def test_arrow_keys_move_the_choice(show):
     choices, picked = Segmented(LONG, across=3), []
+    choices.setFixedWidth(choices.sizeHint().width())
     choices.picked.connect(picked.append)
     show(choices)
     choices.choose("whole")
