@@ -58,7 +58,7 @@ The downloads for the three systems have these inside. For the source code they 
 | psutil | Reporting memory and processor cores | BSD-3-Clause |
 | PySide6 (Essentials and Addons) | The window. Typed commands work without it | LGPL-3.0 |
 
-Development only: `pytest` (MIT), `ruff` (MIT) and [`uv`](https://docs.astral.sh/uv/) 0.12 or newer (MIT / Apache-2.0). Building the downloads needs PyInstaller (GPL-2.0 with an exception for the programs it makes) and, on Windows, Inno Setup (its own free licence); see [packaging/README.md](packaging/README.md).
+Development only: `pytest` and `pytest-xdist` (MIT), `ruff` (MIT) and [`uv`](https://docs.astral.sh/uv/) 0.12 or newer (MIT / Apache-2.0). Building the downloads needs PyInstaller (GPL-2.0 with an exception for the programs it makes) and, on Windows, Inno Setup (its own free licence); see [packaging/README.md](packaging/README.md).
 
 Licences above come from each package's own metadata. Libraries pulled in underneath these are not listed here; the folder `licences` in each download has the texts of all of them. PyAV, which faster-whisper names as a need, is left out of the downloads because its libraries are partly GPL. The app does not use it.
 

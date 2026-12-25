@@ -73,10 +73,10 @@ jobs:
       # -rs lists every test that was left out, and why: no graphics card, or another system.
       - name: Tests
         if: runner.os != 'Linux'
-        run: uv run --no-sync python -m pytest -rs
+        run: uv run --no-sync python -m pytest -rs -n auto
       - name: Tests, where drawing must work
         if: runner.os == 'Linux'
         env:
           LIBGL_ALWAYS_SOFTWARE: "1"
           CHARACTERANIMATOR_NEEDS_GRAPHICS: "1"
-        run: xvfb-run --auto-servernum uv run --no-sync python -m pytest -rs
+        run: xvfb-run --auto-servernum uv run --no-sync python -m pytest -rs -n auto

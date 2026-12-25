@@ -96,6 +96,7 @@ def test_nothing_can_be_made_before_everything_needed_is_there(screen, tmp_path)
     assert setup._pictures.rows == [] and not setup._make.isEnabled()
 
 
+@pytest.mark.usefixtures("graphics")
 def test_a_dragged_joint_follows_the_mouse_and_is_saved(opened):
     rig = opened._rig
     end = drag(rig, "arm_upper_L", QPoint(20, 30))
@@ -109,6 +110,7 @@ def test_a_dragged_joint_follows_the_mouse_and_is_saved(opened):
     assert opened.ends == ["Boxy"]
 
 
+@pytest.mark.usefixtures("graphics")
 def test_one_drag_is_one_undo(opened):
     rig = opened._rig
     before = rig._joints.rig.nodes["head"].pivot
@@ -118,6 +120,7 @@ def test_one_drag_is_one_undo(opened):
     assert not rig._undo.isEnabled() and not rig._save.isEnabled()
 
 
+@pytest.mark.usefixtures("graphics")
 def test_bending_a_part_changes_the_picture_but_not_the_puppet(opened):
     rig = opened._rig
     rig._pick("arm_upper_L")
@@ -127,6 +130,7 @@ def test_bending_a_part_changes_the_picture_but_not_the_puppet(opened):
     assert not rig._joints.is_changed
 
 
+@pytest.mark.usefixtures("graphics")
 @pytest.mark.parametrize(
     ("answer", "ends", "kept"),
     [(Leaving.STAY, [], True), (Leaving.DISCARD, ["closed"], False)],
@@ -141,6 +145,7 @@ def test_leaving_with_unsaved_joints_asks_first(opened, monkeypatch, answer, end
     assert (opened._rig._drawing is not None) is kept
 
 
+@pytest.mark.usefixtures("graphics")
 def test_the_arrow_keys_move_the_chosen_joint_and_undo_takes_it_back(opened):
     rig = opened._rig
     rig._pick("arm_upper_L")
@@ -153,6 +158,7 @@ def test_the_arrow_keys_move_the_chosen_joint_and_undo_takes_it_back(opened):
     assert rig._joints.rig.nodes["arm_upper_L"].pivot == (x, y)
 
 
+@pytest.mark.usefixtures("graphics")
 def test_a_joint_can_be_chosen_by_name(opened):
     rig = opened._rig
     rig._point.setCurrentIndex(rig._point.findData("arm_upper_L"))
