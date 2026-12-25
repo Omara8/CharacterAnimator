@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=CharacterAnimator
+Comment=Make videos with your own talking 3D character
+Exec=CharacterAnimator
+Icon=characteranimator
+Categories=AudioVideo;Video;
+Terminal=false

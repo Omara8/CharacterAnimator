@@ -1,0 +1,52 @@
+{
+ "systems": [
+  "windows-x64"
+ ],
+ "pieces": [
+  {
+   "kind": "file",
+   "name": "face_landmarker.task",
+   "url": "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
+   "size": 3758596,
+   "sha256": "64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff",
+   "disk": 3760128,
+   "markers": [
+    "face_landmarker.task"
+   ]
+  },
+  {
+   "kind": "wheel",
+   "name": "mediapipe 0.10.33",
+   "url": "https://files.pythonhosted.org/packages/a3/e9/c11a67dfffc2e2d9f9e68e790fc1f1342962669a0d8546c9a479a18c07a2/mediapipe-0.10.33-py3-none-win_amd64.whl",
+   "size": 10574424,
+   "sha256": "25c336c1697d51dddde99dd4568f2a22a1ac46f3f28f5a5bf583a4edf55a282d",
+   "disk": 30048256,
+   "markers": [
+    "mediapipe/__init__.py"
+   ]
+  },
+  {
+   "kind": "wheel",
+   "name": "absl-py 2.5.1",
+   "url": "https://files.pythonhosted.org/packages/b3/7d/01e62f59e4166af1be6238d9f2b7f3453630c51b8044b412d05b5606532a/absl_py-2.5.1-py3-none-any.whl",
+   "size": 137673,
+   "sha256": "721200f2f0e9960f2ca9dc3a2a706b201f5f75d812c158f059cbbe29eeafbdb8",
+   "disk": 540672,
+   "markers": [
+    "absl/__init__.py"
+   ]
+  },
+  {
+   "kind": "wheel",
+   "name": "flatbuffers 25.12.19",
+   "url": "https://files.pythonhosted.org/packages/e8/2d/d2a548598be01649e2d46231d151a6c56d10b964d94043a335ae56ea2d92/flatbuffers-25.12.19-py2.py3-none-any.whl",
+   "size": 26661,
+   "sha256": "7634f50c427838bb021c2d66a3d1168e9d199b0607e6329399f04846d42e20b4",
+   "disk": 122880,
+   "markers": [
+    "flatbuffers/__init__.py"
+   ],
+   "optional": true
+  }
+ ]
+}

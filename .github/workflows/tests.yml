@@ -1,0 +1,82 @@
+# Started by hand on the Actions page, or by the Release pipeline.
+name: Tests
+
+on:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  UV_PYTHON_PREFERENCE: only-system # the Python of python.org, which the Windows setup is made for
+
+jobs:
+  code:
+    name: Style and privacy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the message of every commit is looked at
+      - uses: actions/setup-python@v7
+        with:
+          python-version-file: .python-version
+      - run: python packaging/check_private.py
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv sync --locked --only-dev
+      - run: uv run --no-sync ruff check
+      - run: uv run --no-sync ruff format --check
+
+  tests:
+    name: Tests on ${{ matrix.system }}
+    runs-on: ${{ matrix.computer }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: Windows
+            computer: windows-2025
+          - system: macOS
+            computer: macos-15
+          - system: Linux
+            computer: ubuntu-24.04
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version-file: .python-version
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: FFmpeg
+        if: runner.os == 'Windows'
+        run: choco install ffmpeg --no-progress --yes
+      - name: FFmpeg
+        if: runner.os == 'macOS'
+        run: brew install ffmpeg
+      # Mesa draws on the processor, so the tests that draw run here without a graphics card.
+      - name: FFmpeg, Mesa and what Qt needs
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes ffmpeg xvfb fonts-dejavu-core \
+            libgl1 libgl1-mesa-dri libglx-mesa0 libegl1 libegl-mesa0 libopengl0 \
+            libdbus-1-3 libfontconfig1 libpulse0 libxkbcommon0 libxkbcommon-x11-0 libxcb-cursor0
+
+      - run: uv sync --locked --extra window
+
+      # -rs lists every test that was left out, and why: no graphics card, or another system.
+      - name: Tests
+        if: runner.os != 'Linux'
+        run: uv run --no-sync python -m pytest -rs
+      - name: Tests, where drawing must work
+        if: runner.os == 'Linux'
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+          CHARACTERANIMATOR_NEEDS_GRAPHICS: "1"
+        run: xvfb-run --auto-servernum uv run --no-sync python -m pytest -rs

@@ -1,0 +1,6 @@
+[happy] [wave] Hey, good to see you! I am the sample character of CharacterAnimator.
+[excited] You write a script, [from me to you] and I say it out loud, with my whole body.
+[big reveal] I can walk in, I can point at things, [surprised] and I can look very, very surprised.
+[smug] [hand on chest] I can even look a little smug.
+[happy] Now it is your turn. [one finger, over here] Bring your own character, pick a voice, and press Make.
+[excited] [thumbs up] I can not wait to see what you create!

@@ -1,0 +1,92 @@
+{
+ "systems": [
+  "windows-x64",
+  "macos-arm64",
+  "macos-x64",
+  "linux-x64"
+ ],
+ "watch": [
+  {
+   "github": "DanielSWolf/rhubarb-lip-sync",
+   "tag": "v1.14.0"
+  }
+ ],
+ "pieces": [
+  {
+   "kind": "archive",
+   "name": "Rhubarb-Lip-Sync-1.14.0-Windows.zip",
+   "url": "https://github.com/DanielSWolf/rhubarb-lip-sync/releases/download/v1.14.0/Rhubarb-Lip-Sync-1.14.0-Windows.zip",
+   "size": 87374842,
+   "list_bytes": 8129,
+   "list_sha256": "1d7bf080fa7d9ad4c3e25f1c00e50f0a4bc01ec3f822ef8de79ea77749dc75da",
+   "take": {
+    "Rhubarb-Lip-Sync-1.14.0-Windows/": "rhubarb/"
+   },
+   "markers": [
+    "rhubarb/rhubarb.exe",
+    "rhubarb/res/sphinx/cmudict-en-us.dict"
+   ],
+   "systems": [
+    "windows-x64"
+   ],
+   "disk": 163196928
+  },
+  {
+   "kind": "archive",
+   "name": "Rhubarb-Lip-Sync-1.14.0-macOS.zip",
+   "url": "https://github.com/DanielSWolf/rhubarb-lip-sync/releases/download/v1.14.0/Rhubarb-Lip-Sync-1.14.0-macOS.zip",
+   "size": 86870942,
+   "list_bytes": 8007,
+   "list_sha256": "959b936eee1f27866824c44f68f2185035e27e9d03e2a5f04cf302aa77976a85",
+   "take": {
+    "Rhubarb-Lip-Sync-1.14.0-macOS/": "rhubarb/"
+   },
+   "markers": [
+    "rhubarb/rhubarb",
+    "rhubarb/res/sphinx/cmudict-en-us.dict"
+   ],
+   "systems": [
+    "macos-arm64"
+   ],
+   "disk": 167661568
+  },
+  {
+   "kind": "archive",
+   "name": "Rhubarb-Lip-Sync-1.14.0-macOS.zip",
+   "url": "https://github.com/DanielSWolf/rhubarb-lip-sync/releases/download/v1.14.0/Rhubarb-Lip-Sync-1.14.0-macOS.zip",
+   "size": 86870942,
+   "list_bytes": 8007,
+   "list_sha256": "959b936eee1f27866824c44f68f2185035e27e9d03e2a5f04cf302aa77976a85",
+   "take": {
+    "Rhubarb-Lip-Sync-1.14.0-macOS/": "rhubarb/"
+   },
+   "markers": [
+    "rhubarb/rhubarb",
+    "rhubarb/res/sphinx/cmudict-en-us.dict"
+   ],
+   "systems": [
+    "macos-x64"
+   ],
+   "disk": 167661568
+  },
+  {
+   "kind": "archive",
+   "name": "Rhubarb-Lip-Sync-1.14.0-Linux.zip",
+   "url": "https://github.com/DanielSWolf/rhubarb-lip-sync/releases/download/v1.14.0/Rhubarb-Lip-Sync-1.14.0-Linux.zip",
+   "size": 87225003,
+   "list_bytes": 8007,
+   "list_sha256": "811b9196e30de3ec4cff3de2fd201cad91020238ac897080e57aaf5ca1b2ace4",
+   "take": {
+    "Rhubarb-Lip-Sync-1.14.0-Linux/": "rhubarb/"
+   },
+   "markers": [
+    "rhubarb/rhubarb",
+    "rhubarb/res/sphinx/cmudict-en-us.dict"
+   ],
+   "systems": [
+    "linux-x64"
+   ],
+   "disk": 166723584
+  }
+ ]
+}

@@ -1,0 +1,193 @@
+{
+ "systems": [
+  "windows-x64",
+  "macos-arm64",
+  "linux-x64"
+ ],
+ "watch": [
+  {
+   "huggingface": "k2-fsa/OmniVoice"
+  }
+ ],
+ "pieces": [
+  {
+   "kind": "file",
+   "name": "README.md",
+   "url": "https://huggingface.co/k2-fsa/OmniVoice/resolve/3fc979d1cd72492cd679c5ac2611e0d7ac047ba1/README.md",
+   "size": 9424,
+   "git_sha1": "d34ff79ef4f3c48658aa47044df30a88607ee304",
+   "disk": 12288,
+   "markers": [
+    "README.md"
+   ],
+   "optional": true
+  },
+  {
+   "kind": "file",
+   "name": "audio_tokenizer/LICENSE",
+   "url": "https://huggingface.co/k2-fsa/OmniVoice/resolve/3fc979d1cd72492cd679c5ac2611e0d7ac047ba1/audio_tokenizer/LICENSE",
+   "size": 9171,
+   "git_sha1": "000139f87ffdc03106fc422a3bd3cebebb9808b3",
+   "disk": 12288,
+   "markers": [
+    "audio_tokenizer/LICENSE"
+   ],
+   "optional": true
+  },
+  {
+   "kind": "file",
+   "name": "audio_tokenizer/README.md",
+   "url": "https://huggingface.co/k2-fsa/OmniVoice/resolve/3fc979d1cd72492cd679c5ac2611e0d7ac047ba1/audio_tokenizer/README.md",
+   "size": 734,
+   "git_sha1": "6d896cc1f7f948b85f737865ea9594247c00af37",
+   "disk": 4096,
+   "markers": [
+    "audio_tokenizer/README.md"
+   ],
+   "optional": true
+  },
+  {
+   "kind": "file",
+   "name": "audio_tokenizer/config.json",
+   "url": "https://huggingface.co/k2-fsa/OmniVoice/resolve/3fc979d1cd72492cd679c5ac2611e0d7ac047ba1/audio_tokenizer/config.json",
+   "size": 2531,
+   "git_sha1": "3f9e5ee43d2134dfdc1e38055fbcb24a18af1635",
+   "disk": 4096,
+   "markers": [
+    "audio_tokenizer/config.json"
+   ]
+  },
+  {
+   "kind": "file",
+   "name": "audio_tokenizer/model.safetensors",
+   "url": "https://huggingface.co/k2-fsa/OmniVoice/resolve/3fc979d1cd72492cd679c5ac2611e0d7ac047ba1/audio_tokenizer/model.safetensors",
+   "size": 805665628,
+   "sha256": "fe7c5e8785e0a05833e1bfc3e002ec7f55af21e306b2e7154a448c1f54ccfb0d",
+   "disk": 805666816,
+   "markers": [
+    "audio_tokenizer/model.safetensors"
+   ]
+  },
+  {
+   "kind": "file",
+   "name": "audio_tokenizer/preprocessor_config.json",
+   "url": "https://huggingface.co/k2-fsa/OmniVoice/resolve/3fc979d1cd72492cd679c5ac2611e0d7ac047ba1/audio_tokenizer/preprocessor_config.json",
+   "size": 206,
+   "git_sha1": "aa7431e986f9e13157c60e04be8f52501b718254",
+   "disk": 4096,
+   "markers": [
+    "audio_tokenizer/preprocessor_config.json"
+   ]
+  },
+  {
+   "kind": "file",
+   "name": "chat_template.jinja",
+   "url": "https://huggingface.co/k2-fsa/OmniVoice/resolve/3fc979d1cd72492cd679c5ac2611e0d7ac047ba1/chat_template.jinja",
+   "size": 4168,
+   "git_sha1": "01be9b307daa2d425f7c168c9fb145a286e0afb4",
+   "disk": 8192,
+   "markers": [
+    "chat_template.jinja"
+   ]
+  },
+  {
+   "kind": "file",
+   "name": "config.json",
+   "url": "https://huggingface.co/k2-fsa/OmniVoice/resolve/3fc979d1cd72492cd679c5ac2611e0d7ac047ba1/config.json",
+   "size": 2238,
+   "git_sha1": "dd518e816a5c4c8eba90820bb7efa49ceafbe223",
+   "disk": 4096,
+   "markers": [
+    "config.json"
+   ]
+  },
+  {
+   "kind": "file",
+   "name": "model.safetensors",
+   "url": "https://huggingface.co/k2-fsa/OmniVoice/resolve/3fc979d1cd72492cd679c5ac2611e0d7ac047ba1/model.safetensors",
+   "size": 2450344112,
+   "sha256": "730839316de585f4c8298ec0e1712efc10fb19c6fa4e36eb741cb8d51ebcf6aa",
+   "disk": 2450345984,
+   "markers": [
+    "model.safetensors"
+   ]
+  },
+  {
+   "kind": "file",
+   "name": "tokenizer.json",
+   "url": "https://huggingface.co/k2-fsa/OmniVoice/resolve/3fc979d1cd72492cd679c5ac2611e0d7ac047ba1/tokenizer.json",
+   "size": 11423986,
+   "sha256": "408f669b7e2b045fdf54201d815bd364e6667dbd845115da81239c40bc6dcfd1",
+   "disk": 11427840,
+   "markers": [
+    "tokenizer.json"
+   ]
+  },
+  {
+   "kind": "file",
+   "name": "tokenizer_config.json",
+   "url": "https://huggingface.co/k2-fsa/OmniVoice/resolve/3fc979d1cd72492cd679c5ac2611e0d7ac047ba1/tokenizer_config.json",
+   "size": 533,
+   "git_sha1": "a7fb6f8558cce2a23d4cbb186a4a740bd2d9d481",
+   "disk": 4096,
+   "markers": [
+    "tokenizer_config.json"
+   ]
+  },
+  {
+   "kind": "wheel",
+   "name": "omnivoice 0.1.3",
+   "url": "https://files.pythonhosted.org/packages/6b/7c/cb0bc0177b5fb18d77f22bed753c106e5c3137aaebb12a0d4723c5cb0297/omnivoice-0.1.3-py3-none-any.whl",
+   "size": 159736,
+   "sha256": "b0aa21bd2ba0c8da69b0eaa54df3aa41123c692c370132e3726807dc94dfdf56",
+   "disk": 585728,
+   "markers": [
+    "omnivoice/__init__.py"
+   ]
+  },
+  {
+   "kind": "wheel",
+   "name": "transformers 5.15.1",
+   "url": "https://files.pythonhosted.org/packages/41/c4/a12e1d9b387fb0c40a57116db82b457e8c771cb419163cda29204d74a595/transformers-5.15.1-py3-none-any.whl",
+   "size": 11749582,
+   "sha256": "b7cdf238ff583e3a58dbc7fa34da1aaf091ce063141f65a30538160bd5afe93f",
+   "disk": 53178368,
+   "markers": [
+    "transformers/__init__.py"
+   ]
+  },
+  {
+   "kind": "wheel",
+   "name": "accelerate 1.14.0",
+   "url": "https://files.pythonhosted.org/packages/a8/db/253133d7e7cb40d3af384bb2f5c0b4a2b7fdcffbc95c688cc67a20a3c103/accelerate-1.14.0-py3-none-any.whl",
+   "size": 389246,
+   "sha256": "e94390c2863b873be18f623f9df48a0d8fe5eff13ea7f1a00092b0a7904888c6",
+   "disk": 1732608,
+   "markers": [
+    "accelerate/__init__.py"
+   ]
+  },
+  {
+   "kind": "wheel",
+   "name": "huggingface-hub 1.28.0",
+   "url": "https://files.pythonhosted.org/packages/51/0e/eafef18f1a75e125e68395db21131db0cf868a128ecd2fce69b4df6c584b/huggingface_hub-1.28.0-py3-none-any.whl",
+   "size": 793202,
+   "sha256": "58a8bacb03072edfc38067065e9dc24bbb34805410fcd36a1632de0b329660bb",
+   "disk": 3526656,
+   "markers": [
+    "huggingface_hub/__init__.py"
+   ]
+  },
+  {
+   "kind": "wheel",
+   "name": "pydub 0.25.1",
+   "url": "https://files.pythonhosted.org/packages/a6/53/d78dc063216e62fc55f6b2eebb447f6a4b0a59f55c8406376f76bf959b08/pydub-0.25.1-py2.py3-none-any.whl",
+   "size": 32327,
+   "sha256": "65617e33033874b59d87db603aa1ed450633288aefead953b30bded59cb599a6",
+   "disk": 159744,
+   "markers": [
+    "pydub/__init__.py"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,27 @@
+{
+ "systems": [
+  "windows-x64"
+ ],
+ "pieces": [
+  {
+   "kind": "archive",
+   "name": "platform-tools_r37.0.3-win.zip",
+   "url": "https://dl.google.com/android/repository/platform-tools_r37.0.3-win.zip",
+   "size": 8188601,
+   "list_bytes": 1044,
+   "list_sha256": "d3f20cb917b4ca9a57c1c0c4a95a9756b72f6388d3a4dbaade42193d2c175bc8",
+   "take": {
+    "platform-tools/adb.exe": "adb.exe",
+    "platform-tools/AdbWinApi.dll": "AdbWinApi.dll",
+    "platform-tools/AdbWinUsbApi.dll": "AdbWinUsbApi.dll",
+    "platform-tools/NOTICE.txt": "NOTICE.txt"
+   },
+   "markers": [
+    "adb.exe",
+    "AdbWinApi.dll",
+    "AdbWinUsbApi.dll"
+   ],
+   "disk": 10006528
+  }
+ ]
+}

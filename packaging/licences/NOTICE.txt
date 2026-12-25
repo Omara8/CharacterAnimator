@@ -1,0 +1,19 @@
+CharacterAnimator is open source under the MIT licence, see CharacterAnimator.txt in this folder.
+It comes with the parts listed below. Each part keeps its own licence. The folder of a part holds
+its licence texts.
+
+Qt and PySide6 are used under the GNU Lesser General Public License, version 3 (LGPL-3.0.txt, which
+adds to GPL-3.0.txt). They are unchanged and lie as separate files beside the program, so you may
+replace them with your own build of the same version. Their source code:
+https://download.qt.io/official_releases/QtForPython/ and https://download.qt.io/official_releases/qt/
+
+Qt Multimedia comes with libraries of the FFmpeg project under the GNU Lesser General Public
+License, version 2.1 or later (LGPL-2.1.txt). Their source code: https://ffmpeg.org/download.html and
+https://code.qt.io/cgit/qt/qtmultimedia.git/. The FFmpeg program itself is not included.
+
+CTranslate2 for Windows comes with a loader for NVIDIA cuDNN (NVIDIA's own licence,
+https://docs.nvidia.com/deeplearning/cudnn/) and with the OpenMP library of Intel, which has Intel's
+own licence.
+
+Parts and what they say about their licence:
+

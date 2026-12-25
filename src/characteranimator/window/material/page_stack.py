@@ -1,0 +1,108 @@
+"""Pages on top of each other. Changing page slides and fades from one to the next."""
+
+from PySide6.QtCore import QPoint, QPointF, Qt
+from PySide6.QtGui import QColor, QHideEvent, QPainter, QPaintEvent, QPixmap, QRegion, QResizeEvent
+from PySide6.QtWidgets import QStackedWidget, QWidget
+
+from characteranimator.window.material import scheme
+from characteranimator.window.material.motion import Motion, Speed
+
+SLIDE = 32  # pixels
+HAND_OVER = 0.3  # the old page is gone at this part of the way; then the new one appears
+
+
+class PageStack(QStackedWidget):
+    """The new page is the current one at once; only pictures of the two pages move."""
+
+    def __init__(self, background: str = scheme.SURFACE):
+        """`background` is the colour behind the pages."""
+        super().__init__()
+        self._background = QColor(background)
+        self._curtain = _Curtain(self, self._background)
+        self.currentChanged.connect(self._curtain.drop)
+
+    @property
+    def is_moving(self) -> bool:
+        return self._curtain.isVisible()
+
+    def show_page(self, page: QWidget, glide: bool = True) -> None:
+        """Go to `page`. `glide=False`: it simply appears, for a page that shows a video."""
+        old = self.currentWidget()
+        if page is old:
+            return
+        if not (glide and old and Motion.is_on and self.isVisible() and not self.size().isEmpty()):
+            self.setCurrentWidget(page)
+            return
+        forward = self.indexOf(page) > self.currentIndex()
+        leaving = self._curtain.picture() if self.is_moving else self._picture_of(old)
+        self.setCurrentWidget(page)
+        self._curtain.play(leaving, self._picture_of(page), forward)
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        self._curtain.drop()
+        super().resizeEvent(event)
+
+    def hideEvent(self, event: QHideEvent) -> None:
+        self._curtain.drop()
+        super().hideEvent(event)
+
+    def _picture_of(self, page: QWidget) -> QPixmap:
+        result = _blank(self, self._background)
+        page.render(result, page.pos(), QRegion(), QWidget.RenderFlag.DrawChildren)
+        return result
+
+
+class _Curtain(QWidget):
+    """Covers the pages while their pictures move, and lets the mouse through."""
+
+    def __init__(self, stack: QStackedWidget, background: QColor):
+        super().__init__(stack)
+        self._background = background
+        self._leaving, self._arriving = QPixmap(), QPixmap()
+        self._direction = 1
+        self._motion = Motion(self, lambda _value: self.update(), Speed.MEDIUM)
+        self._motion.finished.connect(self.drop)
+        self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.hide()
+
+    def play(self, leaving: QPixmap, arriving: QPixmap, forward: bool) -> None:
+        self._leaving, self._arriving = leaving, arriving
+        self._direction = 1 if forward else -1
+        self.setGeometry(self.parentWidget().rect())
+        self._motion.jump_to(0)
+        self.show()
+        self.raise_()
+        self._motion.glide_to(1)
+
+    def drop(self) -> None:
+        """Uncover the live page."""
+        self._motion.stop()
+        self.hide()
+        self._leaving, self._arriving = QPixmap(), QPixmap()
+
+    def picture(self) -> QPixmap:
+        """What it shows right now, so that the next movement can start from it."""
+        result = _blank(self, self._background)
+        self.render(result, QPoint(), QRegion(), QWidget.RenderFlag.DrawChildren)
+        return result
+
+    def paintEvent(self, _event: QPaintEvent) -> None:
+        painter = QPainter(self)
+        painter.fillRect(self.rect(), self._background)
+        way = self._motion.now
+        offset = SLIDE * self._direction
+        if way < HAND_OVER:
+            painter.setOpacity(1 - way / HAND_OVER)
+            painter.drawPixmap(QPointF(-offset * way, 0), self._leaving)
+        else:
+            painter.setOpacity((way - HAND_OVER) / (1 - HAND_OVER))
+            painter.drawPixmap(QPointF(offset * (1 - way), 0), self._arriving)
+
+
+def _blank(widget: QWidget, colour: QColor) -> QPixmap:
+    ratio = widget.devicePixelRatioF()
+    result = QPixmap(widget.size() * ratio)
+    result.setDevicePixelRatio(ratio)
+    result.fill(colour)
+    return result

@@ -1,0 +1,211 @@
+# Started by hand on the Actions page. It fails at once when the version in pyproject.toml already
+# has a tag or a release. Otherwise it tests the code and builds the three downloads. Only when all
+# three are ready are they published, which makes the tag.
+# Without "publish" it stops after building; the files are then with the finished run.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the release when all three downloads are ready
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false # a release that has begun is never cut off halfway
+
+jobs:
+  version:
+    name: The version must be new
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.read.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: read
+        run: |
+          version="$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Version $version" >> "$GITHUB_STEP_SUMMARY"
+      - name: Fail when the version has a tag or a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ steps.read.outputs.version }}
+        run: |
+          tags="$(git ls-remote --tags origin "refs/tags/v$VERSION" "refs/tags/$VERSION")"
+          releases="$(gh release list --exclude-drafts --limit 1000 --json tagName --jq '.[].tagName')"
+          if [ -n "$tags" ] || grep -qxF -e "v$VERSION" -e "$VERSION" <<< "$releases"; then
+            echo "::error::Version $VERSION already has a tag or a release. Raise it in pyproject.toml"
+            exit 1
+          fi
+      - name: Only master can be published
+        if: inputs.publish && github.ref != 'refs/heads/master'
+        run: |
+          echo "::error::Start it on master, or without publishing"
+          exit 1
+
+  tests:
+    name: Tests
+    needs: version
+    uses: ./.github/workflows/tests.yml
+
+  build:
+    name: Build for ${{ matrix.system }}
+    needs: [version, tests]
+    runs-on: ${{ matrix.computer }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: Windows
+            computer: windows-2025
+            folder: dist/CharacterAnimator
+            file: CharacterAnimator-Windows.exe
+          - system: macOS
+            computer: macos-15
+            folder: dist/CharacterAnimator.app
+            file: CharacterAnimator-macOS.dmg
+          # The oldest system there is: a program also runs on newer ones, but not on older ones.
+          - system: Linux
+            computer: ubuntu-22.04
+            folder: dist/CharacterAnimator
+            file: CharacterAnimator-Linux.AppImage
+    defaults:
+      run:
+        shell: bash
+    env:
+      UV_PYTHON_PREFERENCE: only-managed # made to run on many versions of each system
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: "false"
+
+      # What Qt loads is packed with the program, so it has to be here.
+      - name: Libraries for Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes xvfb file \
+            libgl1 libgl1-mesa-dri libglx-mesa0 libegl1 libegl-mesa0 libopengl0 \
+            libdbus-1-3 libfontconfig1 libpulse0 libxkbcommon0 libxkbcommon-x11-0 \
+            libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 \
+            libxcb-render-util0 libxcb-shape0 libxcb-sync1 libxcb-xfixes0 libxcb-xkb1
+
+      - run: uv sync --locked --no-dev --extra window
+      - run: uv pip install --requirement packaging/requirements.txt
+      - run: uv run --no-sync python packaging/check_private.py
+      - run: uv run --no-sync python -m PyInstaller --noconfirm packaging/characteranimator.spec
+      - run: uv run --no-sync python packaging/check_private.py --build "${{ matrix.folder }}"
+
+      - name: Setup program for Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$env:VERSION" packaging\windows.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Disk image for macOS
+        if: runner.os == 'macOS'
+        run: bash packaging/macos.sh
+      - name: AppImage for Linux
+        if: runner.os == 'Linux'
+        run: uv run --no-sync bash packaging/linux.sh
+
+      - name: Install it, let it check itself, remove it
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $personal = "$env:LOCALAPPDATA\CharacterAnimator\config.yaml"
+          New-Item -ItemType File -Force $personal | Out-Null
+          $silent = '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'
+          $setup = Start-Process "dist\release\${{ matrix.file }}" -ArgumentList $silent -Wait -PassThru
+          if ($setup.ExitCode) { throw "The setup ended with $($setup.ExitCode)" }
+          $folder = "$env:LOCALAPPDATA\Programs\CharacterAnimator"
+          $env:CHARACTERANIMATOR_CHECK_PACKAGE = "$PWD\check.txt"
+          $program = Start-Process "$folder\CharacterAnimator.exe" -Wait -PassThru
+          if (Test-Path check.txt) { Get-Content check.txt }
+          if ($program.ExitCode) { throw "The program ended with $($program.ExitCode)" }
+          Remove-Item Env:CHARACTERANIMATOR_CHECK_PACKAGE
+          Start-Process "$folder\unins000.exe" -ArgumentList $silent -Wait
+          if (Test-Path "$folder\CharacterAnimator.exe") { throw 'The program was not removed' }
+          if (-not (Test-Path $personal)) { throw 'Removing the program took personal files along' }
+      - name: Open it and let it check itself
+        if: runner.os == 'macOS'
+        env:
+          CHARACTERANIMATOR_CHECK_PACKAGE: ${{ github.workspace }}/check.txt
+        run: |
+          hdiutil attach -nobrowse -readonly -mountpoint build/mounted "dist/release/${{ matrix.file }}"
+          result=0
+          build/mounted/CharacterAnimator.app/Contents/MacOS/CharacterAnimator || result=$?
+          cat check.txt
+          exit $result
+      - name: Let it check itself
+        if: runner.os == 'Linux'
+        env:
+          CHARACTERANIMATOR_CHECK_PACKAGE: ${{ github.workspace }}/check.txt
+          CHARACTERANIMATOR_NEEDS_GRAPHICS: "1"
+          LIBGL_ALWAYS_SOFTWARE: "1"
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: |
+          result=0
+          xvfb-run --auto-servernum "dist/release/${{ matrix.file }}" || result=$?
+          cat check.txt
+          exit $result
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.file }}
+          path: dist/release/${{ matrix.file }}
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  release:
+    name: Publish and tag
+    needs: [version, build]
+    if: inputs.publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write # to make the release and its tag
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: v${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: files
+          merge-multiple: true
+      - name: All three downloads must be there
+        run: |
+          cd files
+          for file in CharacterAnimator-Windows.exe CharacterAnimator-macOS.dmg CharacterAnimator-Linux.AppImage; do
+            [ -s "$file" ] || { echo "$file is missing or empty"; exit 1; }
+          done
+          sha256sum CharacterAnimator-* > SHA256SUMS.txt
+          cat SHA256SUMS.txt >> "$GITHUB_STEP_SUMMARY"
+      # A draft has no tag and nobody sees it, so a failed upload leaves nothing behind in public.
+      - name: Upload to a draft
+        run: |
+          if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft 2> /dev/null)" = true ]; then
+            gh release delete "$TAG" --yes # left by an earlier try
+          fi
+          gh release create "$TAG" --draft --target "$GITHUB_SHA" --generate-notes \
+            --title "CharacterAnimator ${TAG#v}" files/*
+      - name: Publish it, which makes the tag
+        run: |
+          gh release edit "$TAG" --draft=false --latest
+          tagged="$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)"
+          [ "$tagged" = "$GITHUB_SHA" ] || { echo "$TAG is on $tagged, not on $GITHUB_SHA"; exit 1; }

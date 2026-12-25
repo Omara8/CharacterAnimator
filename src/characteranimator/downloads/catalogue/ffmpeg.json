@@ -1,0 +1,157 @@
+{
+ "systems": [
+  "windows-x64",
+  "macos-arm64",
+  "macos-x64",
+  "linux-x64"
+ ],
+ "watch": [
+  {
+   "github": "GyanD/codexffmpeg",
+   "tag": "9.1",
+   "systems": [
+    "windows-x64"
+   ]
+  },
+  {
+   "github": "eugeneware/ffmpeg-static",
+   "tag": "b6.1.1",
+   "systems": [
+    "macos-arm64",
+    "macos-x64"
+   ]
+  }
+ ],
+ "pieces": [
+  {
+   "kind": "archive",
+   "name": "ffmpeg-9.1-essentials_build.zip",
+   "url": "https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.zip",
+   "size": 119467219,
+   "sha256": "b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd",
+   "take": {
+    "ffmpeg-9.1-essentials_build/bin/ffmpeg.exe": "ffmpeg.exe",
+    "ffmpeg-9.1-essentials_build/bin/ffprobe.exe": "ffprobe.exe",
+    "ffmpeg-9.1-essentials_build/LICENSE": "ffmpeg-licence.txt"
+   },
+   "markers": [
+    "ffmpeg.exe",
+    "ffprobe.exe"
+   ],
+   "systems": [
+    "windows-x64"
+   ],
+   "disk": 221003776
+  },
+  {
+   "kind": "archive",
+   "name": "ffmpeg-n9.1-7-gb19b76de55-linux64-gpl-9.1.tar.xz",
+   "url": "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/ffmpeg-n9.1-7-gb19b76de55-linux64-gpl-9.1.tar.xz",
+   "size": 64532092,
+   "sha256": "1baa4ab43583a6c9882e7c7e61ed3bf16f8f09254c9a4265d616c30fe1fdf173",
+   "take": {
+    "ffmpeg-n9.1-7-gb19b76de55-linux64-gpl-9.1/bin/ffmpeg": "ffmpeg",
+    "ffmpeg-n9.1-7-gb19b76de55-linux64-gpl-9.1/bin/ffprobe": "ffprobe",
+    "ffmpeg-n9.1-7-gb19b76de55-linux64-gpl-9.1/LICENSE.txt": "ffmpeg-licence.txt"
+   },
+   "markers": [
+    "ffmpeg",
+    "ffprobe"
+   ],
+   "systems": [
+    "linux-x64"
+   ],
+   "disk": 559155200
+  },
+  {
+   "kind": "file",
+   "name": "ffmpeg-darwin-arm64",
+   "url": "https://github.com/eugeneware/ffmpeg-static/releases/download/b6.1.1/ffmpeg-darwin-arm64",
+   "size": 45568216,
+   "sha256": "a90e3db6a3fd35f6074b013f948b1aa45b31c6375489d39e572bea3f18336584",
+   "markers": [
+    "ffmpeg"
+   ],
+   "systems": [
+    "macos-arm64"
+   ],
+   "disk": 45572096,
+   "executable": true
+  },
+  {
+   "kind": "file",
+   "name": "ffprobe-darwin-arm64",
+   "url": "https://github.com/eugeneware/ffmpeg-static/releases/download/b6.1.1/ffprobe-darwin-arm64",
+   "size": 45528808,
+   "sha256": "bb2db6f5d8cef919da12fbf592119a987202a8c060a886f3cab091f9cab90b64",
+   "markers": [
+    "ffprobe"
+   ],
+   "systems": [
+    "macos-arm64"
+   ],
+   "disk": 45531136,
+   "executable": true
+  },
+  {
+   "kind": "file",
+   "name": "darwin-arm64.LICENSE",
+   "url": "https://github.com/eugeneware/ffmpeg-static/releases/download/b6.1.1/darwin-arm64.LICENSE",
+   "size": 4376,
+   "sha256": "cb48bf09a11f5fb576cddb0431c8f5ed0a60157a9ec942adffc13907cbe083f2",
+   "markers": [
+    "ffmpeg-licence.txt"
+   ],
+   "systems": [
+    "macos-arm64"
+   ],
+   "disk": 8192,
+   "optional": true
+  },
+  {
+   "kind": "file",
+   "name": "ffmpeg-darwin-x64",
+   "url": "https://github.com/eugeneware/ffmpeg-static/releases/download/b6.1.1/ffmpeg-darwin-x64",
+   "size": 78862176,
+   "sha256": "ebdddc936f61e14049a2d4b549a412b8a40deeff6540e58a9f2a2da9e6b18894",
+   "markers": [
+    "ffmpeg"
+   ],
+   "systems": [
+    "macos-x64"
+   ],
+   "disk": 78864384,
+   "executable": true
+  },
+  {
+   "kind": "file",
+   "name": "ffprobe-darwin-x64",
+   "url": "https://github.com/eugeneware/ffmpeg-static/releases/download/b6.1.1/ffprobe-darwin-x64",
+   "size": 78780408,
+   "sha256": "fa3add0ce901f7241abe0dfc0155d958fc834aca3f8ce61f87cc712ae669c1e0",
+   "markers": [
+    "ffprobe"
+   ],
+   "systems": [
+    "macos-x64"
+   ],
+   "disk": 78782464,
+   "executable": true
+  },
+  {
+   "kind": "file",
+   "name": "darwin-x64.LICENSE",
+   "url": "https://github.com/eugeneware/ffmpeg-static/releases/download/b6.1.1/darwin-x64.LICENSE",
+   "size": 4346,
+   "sha256": "2e1d16c72fd74e12063776371da757322f8b77589386532f4fd8634bde7de1af",
+   "markers": [
+    "ffmpeg-licence.txt"
+   ],
+   "systems": [
+    "macos-x64"
+   ],
+   "disk": 8192,
+   "optional": true
+  }
+ ]
+}

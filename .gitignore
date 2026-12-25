@@ -23,7 +23,7 @@ wheels/
 *.iml
 .vscode/
 
-# Claude Code: skills, agents, settings and notes
+# Tools and notes of one computer
 .claude/
 .claude.json
 .agents/
@@ -68,3 +68,8 @@ desktop.ini
 *.bin
 *.gguf
 *.safetensors
+
+# The public sample
+!/samples/sample_boy.glb
+!/samples/sample_boy_voice.wav
+!/samples/sample_boy_demo.mp4

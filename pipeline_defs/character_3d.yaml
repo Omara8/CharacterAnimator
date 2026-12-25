@@ -1,0 +1,52 @@
+# The stages of one video with a 3D character. See puppet_2d.yaml for how to read this file.
+sources:
+  - script.txt
+  - recording.wav
+  - recording.mp3
+  - puppet/model.glb
+
+stages:
+  - name: voice
+    tool: voice_source
+    optional_inputs: [script.txt, recording.wav, recording.mp3]
+    outputs: [voice.wav]
+    settings: [voice]
+
+  - name: timing
+    tool: timing_analyzer
+    inputs: [voice.wav]
+    optional_inputs: [script.txt]
+    outputs: [words.json, mouth_cues.json]
+    settings: [speech]
+
+  - name: acting
+    tool: acting
+    inputs: [words.json, mouth_cues.json, voice.wav, puppet/model.glb]
+    optional_inputs: [script.txt]
+    outputs: [acting_plan.json, performance.npz]
+    settings: [performance, cameras, output.fps]
+
+  - name: overlay
+    tool: overlay_filming
+    inputs: [acting_plan.json, performance.npz, puppet/model.glb]
+    outputs: [avatar.mov]
+    settings: &seen
+      - output
+      - performance.background
+      - performance.body
+      - performance.corner
+      - performance.corner_size
+      - performance.microphone
+      - performance.camera_angle
+      - performance.looks_at
+
+  - name: film
+    tool: scene_filming
+    inputs: [acting_plan.json, performance.npz, voice.wav, puppet/model.glb]
+    outputs: [video.mp4]
+    settings: *seen
+
+  - name: export
+    tool: overlay_exporter
+    inputs: [avatar.mov, voice.wav]
+    settings: [export]
