@@ -65,6 +65,9 @@ analysis = Analysis(
     excludes=["av", "tkinter", "pytest", "_pytest", "IPython", "matplotlib", "torch"],
 )
 
+# Names the folder on the computer that builds the program. Nothing reads it.
+analysis.datas = [each for each in analysis.datas if Path(each[0]).name != "direct_url.json"]
+
 if sys.platform.startswith("linux"):
     python = [Path(sys.prefix), Path(sys.base_prefix)]
     ours = tuple(str(place) for place in [ROOT, *python, *(each.resolve() for each in python)])
