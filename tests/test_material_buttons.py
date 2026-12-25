@@ -176,10 +176,11 @@ def test_segmented_tells_about_a_pick_but_not_about_being_set(show):
     assert [each.isChecked() for each in buttons(choices)] == [False, False, True, False, False]
 
 
-@pytest.mark.parametrize(("width", "lines"), [(1000, 2), (500, 3), (240, 5)])
-def test_segmented_continues_on_the_next_line(show, app, width, lines):
+@pytest.mark.parametrize(("fitting", "lines"), [(3, 2), (2, 3), (1, 5)])
+def test_segmented_continues_on_the_next_line(show, app, fitting, lines):
+    """With just enough room for `fitting` buttons on a line, whatever font there is."""
     choices = Segmented(LONG, across=3)
-    choices.setFixedWidth(width)
+    choices.setFixedWidth(Segmented(LONG, across=fitting).sizeHint().width())
     show(choices)
     app.processEvents()
     places = [each.geometry() for each in buttons(choices)]

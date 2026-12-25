@@ -379,8 +379,10 @@ def test_the_one_on_stage_goes_on_while_another_is_loaded(live, broadcast, chara
     load, drawn = live.load, []
 
     def slowly(character_id):
-        before = broadcast.pictures
-        time.sleep(0.4)
+        """Loading ends when enough pictures came meanwhile, or never did."""
+        before, end = broadcast.pictures, time.monotonic() + 10
+        while broadcast.pictures <= before + 5 and time.monotonic() < end:
+            time.sleep(0.01)
         drawn.append(broadcast.pictures - before)
         return load(character_id)
 

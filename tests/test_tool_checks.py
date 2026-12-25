@@ -1,5 +1,6 @@
 import sys
 
+from characteranimator.core import tools
 from characteranimator.core.tools import FoundTool
 from characteranimator.doctor.status import Status
 from characteranimator.doctor.tool_checks import (
@@ -12,6 +13,7 @@ from characteranimator.doctor.tool_checks import (
 
 def test_missing_required_tool_is_missing(tmp_path, monkeypatch):
     monkeypatch.setenv("PATH", str(tmp_path / "empty"))
+    monkeypatch.setattr(tools, "USUAL_FOLDERS", ())
     result = check_ffmpeg(None, tmp_path)
     assert result.status is Status.MISSING
     assert result.required

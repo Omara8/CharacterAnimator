@@ -171,7 +171,9 @@ class Door:
 
 
 class _Server(ThreadingHTTPServer):
-    allow_reuse_address = False  # on Windows it would let two programs share the port unseen
+    # Without this a port stays closed for up to a minute after its last caller. On Windows it is
+    # free at once, and this would let two programs share it unseen.
+    allow_reuse_address = sys.platform != "win32"
     request_queue_size = CALLERS_IN_LINE
     block_on_close = False
 
