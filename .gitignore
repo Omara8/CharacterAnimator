@@ -1,0 +1,70 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+*.egg-info
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.venv/
+.coverage
+htmlcov/
+
+# Build output
+/build/
+/dist/
+wheels/
+*.exe
+*.dmg
+*.AppImage
+*.icns
+
+# Editors and tools
+.idea/
+*.iml
+.vscode/
+
+# Claude Code: skills, agents, settings and notes
+.claude/
+.claude.json
+.agents/
+.mcp.json
+CLAUDE.md
+CLAUDE.local.md
+AGENTS.md
+
+# Files of the operating system
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Personal: settings, characters, videos, programs and models
+/config*.yaml
+/puppets/*
+/voices/
+!/puppets/.gitkeep
+/videos/
+/bin/
+/AI Models/
+.env
+.env.*
+
+# Leftovers of tests and editors
+*.log
+*.tmp
+*.bak
+
+# Rendered media, characters and model files, wherever they are
+*.mov
+*.mp4
+*.webm
+*.wav
+*.mp3
+*.npz
+*.fcpxml
+*.otio
+*.glb
+*.vrm
+*.zip
+*.bin
+*.gguf
+*.safetensors
