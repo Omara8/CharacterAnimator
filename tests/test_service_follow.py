@@ -4,7 +4,6 @@ import json
 import subprocess
 import sys
 import threading
-from multiprocessing.connection import PipeListener
 
 import pytest
 
@@ -99,6 +98,8 @@ ANSWERS = {
 @pytest.fixture
 def channel():
     """The other end of a real pipe, and the `Streamlabs` that is connected to it."""
+    from multiprocessing.connection import PipeListener
+
     name = rf"\\.\pipe\characteranimator-test-{threading.get_ident()}"
     listener = PipeListener(name)
     ends = {}
