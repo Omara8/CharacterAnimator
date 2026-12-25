@@ -47,6 +47,7 @@ dev = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+faulthandler_timeout = 120 # seconds until a test that hangs shows where it is
 tmp_path_retention_count = 1
 tmp_path_retention_policy = "failed"
 

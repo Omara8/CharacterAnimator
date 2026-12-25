@@ -22,13 +22,15 @@ from characteranimator.live.pace import FPS
 from characteranimator.live.words import LiveWords
 from characteranimator.performance.moods import MOODS
 from characteranimator.service import engine as engine_module
-from characteranimator.service.broadcast import HEIGHT, WIDTH
 from characteranimator.service.client import CharacterName, Listening, Pixels, Watching
 from characteranimator.service.controls import LiveControls
 from characteranimator.service.engine import LiveEngine
 from characteranimator.service.eyes import NO_CAMERA, UsualCamera
 from characteranimator.service.usual_character import usual_character
 from people import Animation, Person, write_person
+
+WIDTH, HEIGHT = 480, 270  # small, for computers that draw on the processor
+SHADOW_SIZE = 512
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -125,6 +127,9 @@ def broadcast(gpu):
 
 @pytest.fixture
 def engine(broadcast, characters, ear, eyes, monkeypatch):
+    monkeypatch.setattr(engine_module, "WIDTH", WIDTH)
+    monkeypatch.setattr(engine_module, "HEIGHT", HEIGHT)
+    monkeypatch.setattr(engine_module, "SHADOW_SIZE", SHADOW_SIZE)
     monkeypatch.setattr(engine_module, "MicrophoneSound", MadeUpSound)
     monkeypatch.setattr(engine_module, "RecordingSound", MadeUpSound)
     monkeypatch.setattr(engine_module, "microphone_names", lambda: ["Headset", "Desk"])

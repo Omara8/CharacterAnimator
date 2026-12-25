@@ -366,6 +366,8 @@ def test_another_program_on_the_port_is_not_taken_for_the_service(words):
         while True:
             try:
                 line, _ = listening.accept()
+            except TimeoutError:
+                continue
             except OSError:
                 return
             with line:
@@ -374,6 +376,7 @@ def test_another_program_on_the_port_is_not_taken_for_the_service(words):
 
     started = []
     with ThreadPoolExecutor(1) as other, socket.create_server((HOST, 0)) as listening:
+        listening.settimeout(0.05)  # Linux does not wake a thread that waits on a closed socket
         other.submit(answer, listening)
         client = LiveClient(listening.getsockname()[1], started.append)
         assert not client.is_running()

@@ -32,7 +32,7 @@ jobs:
   tests:
     name: Tests on ${{ matrix.system }}
     runs-on: ${{ matrix.computer }}
-    timeout-minutes: 60
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -71,8 +71,11 @@ jobs:
       - run: uv sync --locked --extra window
 
       # -rs lists every test that was left out, and why: no graphics card, or another system.
+      # The Macs of GitHub have no graphics card of their own and do not draw reliably.
       - name: Tests
         if: runner.os != 'Linux'
+        env:
+          CHARACTERANIMATOR_NEEDS_GRAPHICS: ${{ runner.os == 'macOS' && '0' || '' }}
         run: uv run --no-sync python -m pytest -rs -n auto
       - name: Tests, where drawing must work
         if: runner.os == 'Linux'
