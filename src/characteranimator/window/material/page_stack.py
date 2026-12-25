@@ -1,8 +1,8 @@
 """Pages on top of each other. Changing page slides and fades from one to the next."""
 
-from PySide6.QtCore import QPoint, QPointF, Qt
+from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
 from PySide6.QtGui import QColor, QHideEvent, QPainter, QPaintEvent, QPixmap, QRegion, QResizeEvent
-from PySide6.QtWidgets import QStackedWidget, QWidget
+from PySide6.QtWidgets import QApplication, QStackedWidget, QWidget
 
 from characteranimator.window.material import scheme
 from characteranimator.window.material.motion import Motion, Speed
@@ -36,6 +36,7 @@ class PageStack(QStackedWidget):
         forward = self.indexOf(page) > self.currentIndex()
         leaving = self._curtain.picture() if self.is_moving else self._picture_of(old)
         self.setCurrentWidget(page)
+        _settle_sizes()
         self._curtain.play(leaving, self._picture_of(page), forward)
 
     def resizeEvent(self, event: QResizeEvent) -> None:
@@ -98,6 +99,11 @@ class _Curtain(QWidget):
         else:
             painter.setOpacity((way - HAND_OVER) / (1 - HAND_OVER))
             painter.drawPixmap(QPointF(offset * (1 - way), 0), self._arriving)
+
+
+def _settle_sizes() -> None:
+    """Carry out the layout changes that wait. A resize while the curtain opens leaves it stuck."""
+    QApplication.sendPostedEvents(None, QEvent.Type.LayoutRequest)
 
 
 def _blank(widget: QWidget, colour: QColor) -> QPixmap:

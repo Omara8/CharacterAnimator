@@ -153,6 +153,20 @@ def test_going_back_to_the_page_on_its_way_out(stack):
     assert not stack.is_moving
 
 
+@pytest.mark.usefixtures("moving")
+def test_the_movement_ends_when_the_stack_gets_another_size_as_it_begins(stack, window):
+    above = QWidget()
+    window.layout().insertWidget(0, above)
+    QApplication.processEvents()
+    height = stack.height()
+    stack.currentChanged.connect(lambda _index: above.setMinimumHeight(100))
+    stack.show_page(stack.widget(1))
+    assert stack.height() < height
+    assert stack.is_moving
+    QTest.qWait(400)
+    assert not stack.is_moving
+
+
 @pytest.mark.parametrize(
     "interrupt",
     [

@@ -1,6 +1,6 @@
 [project]
 name = "characteranimator"
-version = "0.1.0"
+version = "0.1.1"
 description = "Turns a 3D character and a script or voice recording into a lip-synced 60 fps video in which it acts out what is said."
 readme = "README.md"
 license = "MIT"
