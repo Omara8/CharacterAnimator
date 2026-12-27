@@ -52,6 +52,7 @@ from characteranimator.window.restore_dialog import RestoreDialog, when_words
 from characteranimator.window.video_line import length_words
 from characteranimator.window.videos_page import VideosPage
 from dropping import drop_on
+from reachable import assert_reachable
 
 NO_STILLS = SimpleNamespace(of=lambda _video: None)
 
@@ -172,19 +173,14 @@ def test_the_health_page_shows_results_from_before_it_opened(qt, background):
     assert (graphics.word, graphics._buttons.isHidden()) == ("Ready", True)
 
 
-def test_no_health_button_is_cut_off_in_the_smallest_window(qt, background):
+def test_no_health_button_is_cut_off_in_any_window(qt, background):
     monitor = HealthMonitor(FakeService(*(item.key for item in HEALTH_ITEMS)), background)
     window = main_window(monitor)
-    window.resize(window.minimumSize())
+    window.setMinimumSize(1, 1)
     window.show()
     check_everything(qt, monitor)
-    page = window._screens[1].page
     window.open_screen(window._screens[1])
-    qt.processEvents()
-    for card in page._cards.values():
-        for each in card.findChildren(QPushButton):
-            right_edge = each.mapTo(page, QPoint(each.width(), 0)).x()
-            assert right_edge <= page.width(), f"{each.text()} is cut off"
+    assert_reachable(window, "Health Check")
     window.close()
 
 
@@ -215,9 +211,12 @@ def test_the_job_bar_follows_a_job():
 
 def test_the_menu_gets_narrow_with_the_window(qt, background):
     window = main_window(HealthMonitor(FakeService(), background))
+    window.setMinimumSize(1, 1)
     window.show()
+    window.resize(1280, 800)
+    qt.processEvents()
     wide = window._side.width()
-    window.resize(window.minimumSize())
+    window.resize(900, 600)
     qt.processEvents()
     assert window._side.width() < wide
     window.close()

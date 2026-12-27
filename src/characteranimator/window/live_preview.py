@@ -16,12 +16,12 @@ from characteranimator.window.material.pressable import Pressable
 from characteranimator.window.material.scheme import Corner, Type
 from characteranimator.window.rounded_picture import paint_rounded
 from characteranimator.window.widgets import column
+from characteranimator.window.window_size import fit_to_screen
 
 PICTURE_EVERY_MS = 66
 WIDTH, MARGIN = 328, 12
 SHAPE = 9 / 16  # height to width
-LARGE = QSize(960, 540)
-SMALLEST_LARGE = QSize(480, 270)
+LARGE_SHARE, SMALLEST_SHARE = 0.5, 0.2  # of the free part of the screen
 GROUND = scheme.SURFACE_CONTAINER_HIGHEST
 
 COMING = "The picture comes up in a moment"
@@ -70,8 +70,7 @@ class LargePreview(QWidget):
     def __init__(self, parent: QWidget):
         super().__init__(parent, Qt.WindowType.Window)
         self.setWindowTitle("Live character")
-        self.setMinimumSize(SMALLEST_LARGE)
-        self.resize(LARGE)
+        fit_to_screen(self, LARGE_SHARE, SMALLEST_SHARE)
         self._image: QImage | None = None
 
     def show_image(self, image: QImage | None) -> None:

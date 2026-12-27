@@ -14,10 +14,11 @@ from characteranimator.window.job_bar import JobBar
 from characteranimator.window.material.buttons import Look
 from characteranimator.window.material.chips import Banner, StatusChip
 from characteranimator.window.material.navigation import NavigationMenu
-from characteranimator.window.material.page_stack import PageStack
+from characteranimator.window.material.page_stack import PageRoom, PageStack
 from characteranimator.window.side_menu import SideMenu
 from characteranimator.window.theme import Tone
 from characteranimator.window.widgets import button, column, row, text
+from characteranimator.window.window_size import fit_to_screen
 
 NARROW_BELOW = 1150  # a window narrower than this gets the narrow menu
 
@@ -48,7 +49,6 @@ class MainWindow(QMainWindow):
         """
         super().__init__()
         self.setWindowTitle("CharacterAnimator")
-        self.setMinimumSize(1000, 640)
         self._screens = screens
         self._health = health
         self._monitor = monitor
@@ -68,7 +68,7 @@ class MainWindow(QMainWindow):
         self._menu = NavigationMenu([(screen.title, screen.drawing) for screen in screens])
         self._menu.picked.connect(self._open_picked)
         self._side = SideMenu(self._menu)
-        content = column(self._top_bar(), self._warning_row, self._pages, jobs, gap=0)
+        content = column(self._top_bar(), self._warning_row, PageRoom(self._pages), jobs, gap=0)
         content.setStretch(2, 1)
         body = QWidget()
         body.setProperty("role", "page")
@@ -76,7 +76,7 @@ class MainWindow(QMainWindow):
         layout.addLayout(content, 1)
         body.setLayout(layout)
         self.setCentralWidget(body)
-        self.resize(1280, 800)
+        fit_to_screen(self)
         monitor.changed.connect(self._show_health)
         monitor.checking.connect(self._show_health)
         self.open_screen(screens[0])

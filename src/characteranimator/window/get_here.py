@@ -104,7 +104,7 @@ class GetDialog(Dialog):
 
     def __init__(self, work: ModelWork, parent: QWidget):
         super().__init__("What the app still needs", parent)
-        self.set_sheet_size(DIALOG_WIDTH)
+        self.set_sheet_width(DIALOG_WIDTH)
         self._work = work
         note = "Downloaded once. Then the app works without the internet."
         self._get = GetHere(work, needed_for_videos, "To make videos", note)

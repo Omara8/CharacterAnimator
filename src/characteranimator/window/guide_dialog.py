@@ -15,7 +15,8 @@ from characteranimator.window.material.scroll import GlidingBar
 from characteranimator.window.widgets import button
 
 CHARACTER_GUIDE = Path("docs") / "3D_CHARACTER_GUIDE.md"
-WIDTH, HEIGHT = 840, 680
+WIDEST = 840
+WINDOW_SHARE = 0.85
 PLAIN = "QTextBrowser { background: transparent; border: 0; padding: 0; }"
 
 
@@ -34,11 +35,10 @@ class GuideDialog(Dialog):
         page.setOpenExternalLinks(True)
         page.setMarkdown(read_text(guide))
         _make_code_readable(page.document())
-        self.content.addWidget(page, 1)
+        self.fill_with(page, WINDOW_SHARE, WIDEST)
         close = button("Close", self.accept, Look.FILLED)
         close.setDefault(True)
         self.add_action(close)
-        self.set_sheet_size(WIDTH, HEIGHT)
 
 
 def _make_code_readable(document: QTextDocument) -> None:

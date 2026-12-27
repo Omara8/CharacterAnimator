@@ -11,9 +11,10 @@ from characteranimator.window.first_start_setup import SetupStep
 from characteranimator.window.first_start_welcome import WelcomeStep
 from characteranimator.window.health_monitor import HealthMonitor
 from characteranimator.window.logo import logo
-from characteranimator.window.material.page_stack import PageStack
+from characteranimator.window.material.page_stack import PageRoom, PageStack
 from characteranimator.window.step_indicator import StepIndicator
 from characteranimator.window.widgets import column, text
+from characteranimator.window.window_size import fit_to_screen
 
 STEP_NAMES = ("Welcome", "Download", "Check", "Fix", "Set up")
 WELCOME, GET, CHECK, FIX, SETUP = range(5)
@@ -26,8 +27,7 @@ class FirstStartWindow(QMainWindow):
     def __init__(self, monitor: HealthMonitor, get: GetStep, setup: SetupStep):
         super().__init__()
         self.setWindowTitle("CharacterAnimator")
-        self.setMinimumSize(1000, 640)
-        self.resize(1280, 800)
+        fit_to_screen(self)
         self._monitor = monitor
         self._get = get
         self._is_finished = False
@@ -48,7 +48,7 @@ class FirstStartWindow(QMainWindow):
         setup.done.connect(self._finish)
         body = QWidget()
         body.setProperty("role", "page")
-        layout = column(self._top_bar(), self._steps, gap=0)
+        layout = column(self._top_bar(), PageRoom(self._steps), gap=0)
         layout.setStretch(1, 1)
         body.setLayout(layout)
         self.setCentralWidget(body)

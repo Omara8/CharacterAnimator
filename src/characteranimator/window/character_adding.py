@@ -40,7 +40,7 @@ class AddCharacterDialog(Dialog):
         make_puppet: Callable[[], object],
     ):
         super().__init__("Add a character", parent)
-        self.set_sheet_size(SHEET_WIDTH)
+        self.set_sheet_width(SHEET_WIDTH)
         self._chosen: Callable[[], object] | None = None
         drop = model_drop(lambda: self._choose(browse))
         drop.setMinimumHeight(DROP_HEIGHT)

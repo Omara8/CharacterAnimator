@@ -1,18 +1,22 @@
 """Pages on top of each other. Changing page slides and fades from one to the next."""
 
-from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
+from PySide6.QtCore import QEvent, QPoint, QPointF, QSize, Qt
 from PySide6.QtGui import QColor, QHideEvent, QPainter, QPaintEvent, QPixmap, QRegion, QResizeEvent
 from PySide6.QtWidgets import QApplication, QStackedWidget, QWidget
 
 from characteranimator.window.material import scheme
 from characteranimator.window.material.motion import Motion, Speed
+from characteranimator.window.material.scroll import ScrollArea
 
 SLIDE = 32  # pixels
 HAND_OVER = 0.3  # the old page is gone at this part of the way; then the new one appears
 
 
 class PageStack(QStackedWidget):
-    """The new page is the current one at once; only pictures of the two pages move."""
+    """The new page is the current one at once; only pictures of the two pages move.
+
+    It asks for the room of the page in sight only, so a tall page never stretches the others.
+    """
 
     def __init__(self, background: str = scheme.SURFACE):
         """`background` is the colour behind the pages."""
@@ -20,6 +24,7 @@ class PageStack(QStackedWidget):
         self._background = QColor(background)
         self._curtain = _Curtain(self, self._background)
         self.currentChanged.connect(self._curtain.drop)
+        self.currentChanged.connect(lambda _index: self.updateGeometry())
 
     @property
     def is_moving(self) -> bool:
@@ -39,8 +44,21 @@ class PageStack(QStackedWidget):
         _settle_sizes()
         self._curtain.play(leaving, self._picture_of(page), forward)
 
+    def hasHeightForWidth(self) -> bool:
+        return False
+
+    def sizeHint(self) -> QSize:
+        """No more than it needs; whoever has room to spare gives it more."""
+        return self.minimumSizeHint()
+
+    def minimumSizeHint(self) -> QSize:
+        page = self.currentWidget()
+        return _least_size(page, self.width()) if page else QSize()
+
     def resizeEvent(self, event: QResizeEvent) -> None:
         self._curtain.drop()
+        if event.size().width() != event.oldSize().width():
+            self.updateGeometry()  # words that wrap need another height now
         super().resizeEvent(event)
 
     def hideEvent(self, event: QHideEvent) -> None:
@@ -51,6 +69,18 @@ class PageStack(QStackedWidget):
         result = _blank(self, self._background)
         page.render(result, page.pos(), QRegion(), QWidget.RenderFlag.DrawChildren)
         return result
+
+
+class PageRoom(ScrollArea):
+    """The place of a page stack in a window. It scrolls when a page needs more than there is."""
+
+    def __init__(self, pages: PageStack):
+        super().__init__(pages)
+        pages.currentChanged.connect(self._start_at_the_top)
+
+    def _start_at_the_top(self, _index: int) -> None:
+        for bar in (self.verticalScrollBar(), self.horizontalScrollBar()):
+            bar.setValue(0)
 
 
 class _Curtain(QWidget):
@@ -99,6 +129,16 @@ class _Curtain(QWidget):
         else:
             painter.setOpacity((way - HAND_OVER) / (1 - HAND_OVER))
             painter.drawPixmap(QPointF(offset * (1 - way), 0), self._arriving)
+
+
+def _least_size(page: QWidget, width: int) -> QSize:
+    """The smallest size that shows all of `page` when it can be this wide."""
+    least = page.minimumSizeHint().expandedTo(page.minimumSize())
+    layout = page.layout()
+    if layout and layout.hasHeightForWidth():
+        height = layout.totalMinimumHeightForWidth(max(width, least.width()))
+        least.setHeight(max(least.height(), height))
+    return least
 
 
 def _settle_sizes() -> None:

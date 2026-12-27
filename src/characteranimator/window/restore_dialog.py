@@ -19,7 +19,8 @@ from characteranimator.window.short_text import ShortText
 from characteranimator.window.theme import Tone
 from characteranimator.window.widgets import button, column, empty, error_words, row
 
-WIDTH, HEIGHT = 560, 440
+WIDEST = 560
+WINDOW_SHARE = 0.6
 
 
 class RestoreDialog(Dialog):
@@ -42,9 +43,8 @@ class RestoreDialog(Dialog):
         entries.addLayout(self._items)
         entries.addStretch(1)
         self.content.addWidget(self._message)
-        self.content.addWidget(ScrollArea(entries), 1)
+        self.fill_with(ScrollArea(entries), WINDOW_SHARE, WIDEST)
         self.add_action(button("Close", self.accept, Look.TEXT))
-        self.set_sheet_size(WIDTH, HEIGHT)
         self._refresh()
 
     def _refresh(self) -> None:

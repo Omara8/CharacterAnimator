@@ -30,6 +30,17 @@ QScrollBar::add-line, QScrollBar::sub-line {{ height: 0; }}
 """
 
 
+SIDEWAYS_STYLE = f"""
+QScrollBar {{ background: transparent; border: 0; height: {BAR_ROOM}px; margin: 0; }}
+QScrollBar::handle {{
+    background: {scheme.OUTLINE}; border-radius: {THIN // 2}px; min-width: 40px;
+    margin: {(BAR_ROOM - THIN) // 2}px 0;
+}}
+QScrollBar::add-line, QScrollBar::sub-line {{ width: 0; }}
+QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
+"""
+
+
 class GlidingBar(QScrollBar):
     """An upright scroll bar. Wheel steps glide and add up; a touchpad moves it directly."""
 
@@ -141,14 +152,14 @@ class GlidingBar(QScrollBar):
 
 
 class ScrollArea(QScrollArea):
-    """Scrolls up and down only; what is inside always takes the full width."""
+    """What is inside takes the full width. It scrolls sideways only when it cannot get narrower."""
 
     def __init__(self, content: QLayout | QWidget):
         super().__init__()
         self._bar = GlidingBar()
         self.setVerticalScrollBar(self._bar)
         self._bar.setSingleStep(LINE_STEP)
-        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.horizontalScrollBar().setStyleSheet(SIDEWAYS_STYLE)
         self.setFrameShape(QFrame.Shape.NoFrame)
         self.setStyleSheet("QScrollArea { background: transparent; border: 0; }")
         self.setWidgetResizable(True)

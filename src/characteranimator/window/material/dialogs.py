@@ -23,6 +23,7 @@ from characteranimator.window.material.fields import TextField
 from characteranimator.window.material.motion import Curve, Motion, Speed
 from characteranimator.window.material.painting import rounded, smooth_painter, tint
 from characteranimator.window.material.scheme import Corner, Type
+from characteranimator.window.material.scroll import ScrollArea
 
 DIMMED = 0.6
 SMALLEST, WIDEST = 320, 560
@@ -35,8 +36,8 @@ SIGN = 24
 class Dialog(QDialog):
     """Dims the window of `parent` and shows a rounded sheet in its middle.
 
-    Put things in `content`, and buttons with `add_action`. Without a parent only the sheet
-    is shown.
+    Put things in `content`, and buttons with `add_action`. When the window is too small for the
+    content, it scrolls above the buttons. Without a parent only the sheet is shown.
     """
 
     def __init__(self, title: str, parent: QWidget | None, drawing: Drawing | None = None):
@@ -46,7 +47,8 @@ class Dialog(QDialog):
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setStyleSheet("QDialog { background: transparent; border: 0; }")
         self._behind = parent.window() if parent else None
-        self._wanted = QSize()
+        self._wanted_width = 0
+        self._share = 0.0  # of the window, for a sheet that fills it
         self._answer: int | None = None
         self._sheet = _Sheet(self)
         self._sheet.installEventFilter(self)
@@ -63,7 +65,7 @@ class Dialog(QDialog):
             layout.addWidget(_sign(drawing))
             heading.setAlignment(Qt.AlignmentFlag.AlignHCenter)
         layout.addWidget(heading)
-        layout.addLayout(self.content, 1)
+        layout.addWidget(_ContentRoom(self.content), 1)
         layout.addSpacing(4)
         layout.addLayout(self._actions)
         self._way = Motion(self, self._show_way, Speed.MEDIUM, Curve.ENTER)
@@ -75,9 +77,21 @@ class Dialog(QDialog):
         """Another button at the end of the bottom row."""
         self._actions.addWidget(button)
 
-    def set_sheet_size(self, width: int, height: int = 0) -> None:
-        """How large the sheet would like to be. It never gets larger than the window."""
-        self._wanted = QSize(width, height)
+    def set_sheet_width(self, width: int) -> None:
+        """How wide the sheet would like to be. It never gets larger than the window."""
+        self._wanted_width = width
+        self._place()
+
+    def fill_with(self, widget: QWidget, share: float, widest: int = 0) -> None:
+        """Give `widget` all the room of a sheet that takes this share of the window.
+
+        `widest` keeps lines of text short enough to read.
+        """
+        policy = widget.sizePolicy()
+        policy.setVerticalPolicy(QSizePolicy.Policy.Ignored)
+        widget.setSizePolicy(policy)
+        self.content.addWidget(widget, 1)
+        self._share, self._wanted_width = share, widest
         self._place()
 
     def showEvent(self, event: QShowEvent) -> None:
@@ -129,24 +143,29 @@ class Dialog(QDialog):
     def _place(self) -> None:
         if self._covers_window():
             space = self._behind.geometry()
-            self._sheet.resize(self._sheet_size(space.size() - QSize(2 * EDGE, 2 * EDGE)))
+            self._sheet.resize(self._sheet_size(space.size(), EDGE))
             sheet = _centred(self._sheet.size(), space)
             self.setGeometry(space.united(sheet))
         else:
             space = self.screen().availableGeometry()
-            self._sheet.resize(self._sheet_size(space.size()))
+            self._sheet.resize(self._sheet_size(space.size(), 0))
             self.setGeometry(_centred(self._sheet.size(), space))
         self._show_way(self._way.now)
 
-    def _sheet_size(self, room: QSize) -> QSize:
+    def _sheet_size(self, space: QSize, edge: int) -> QSize:
+        """`edge` is kept free at every side of the space."""
+        room = space - QSize(2 * edge, 2 * edge)
+        if self._share:
+            filled = (space * self._share).boundedTo(room)
+            return QSize(min(filled.width(), self._wanted_width or room.width()), filled.height())
         layout = self._sheet.layout()
         layout.activate()
-        wanted = self._wanted.width() or min(layout.sizeHint().width(), WIDEST)
+        wanted = self._wanted_width or min(layout.sizeHint().width(), WIDEST)
         width = max(SMALLEST, min(wanted, room.width()))
         height = layout.sizeHint().height()
         if layout.hasHeightForWidth():
             height = layout.heightForWidth(width)
-        return QSize(width, min(max(height, self._wanted.height()), room.height()))
+        return QSize(width, min(height, room.height()))
 
     def _show_way(self, way: float) -> None:
         """0 is gone, 1 is completely there."""
@@ -155,6 +174,30 @@ class Dialog(QDialog):
         if self._covers_window():
             resting.translate(0, round(RISE * (1 - way)))
         self._sheet.move(resting.topLeft())
+
+
+class _ContentRoom(ScrollArea):
+    """Asks for all the room its content wants, and scrolls when it gets less."""
+
+    def __init__(self, content: QVBoxLayout):
+        inside = QWidget()
+        inside.setLayout(content)
+        content.setContentsMargins(0, 0, 0, 0)
+        super().__init__(inside)
+
+    def sizeHint(self) -> QSize:
+        return self.widget().sizeHint()
+
+    def hasHeightForWidth(self) -> bool:
+        return self.widget().hasHeightForWidth()
+
+    def heightForWidth(self, width: int) -> int:
+        return self.widget().heightForWidth(width)
+
+    def event(self, event: QEvent) -> bool:
+        if event.type() == QEvent.Type.LayoutRequest:
+            self.updateGeometry()
+        return super().event(event)
 
 
 class _Sheet(QFrame):
@@ -177,7 +220,7 @@ def ask_text(
 ) -> str | None:
     """A question answered by typing. None when cancelled; an empty answer is not possible."""
     dialog = Dialog(title, parent)
-    dialog.set_sheet_size(QUESTION_WIDTH)
+    dialog.set_sheet_width(QUESTION_WIDTH)
     field = TextField(label)
     dialog.content.addWidget(field)
     _closing(dialog, "Cancel", Look.TEXT, dialog.reject)
@@ -202,7 +245,7 @@ def _message(
     parent: QWidget | None, title: str, words: str, drawing: Drawing | None = None
 ) -> Dialog:
     dialog = Dialog(title, parent, drawing)
-    dialog.set_sheet_size(QUESTION_WIDTH)
+    dialog.set_sheet_width(QUESTION_WIDTH)
     dialog.content.addWidget(words_label(words, Type.BODY, scheme.ON_SURFACE_VARIANT, wrap=True))
     dialog.setAccessibleDescription(words)
     return dialog

@@ -30,7 +30,7 @@ def ask_before_leaving(parent: QWidget) -> Leaving:
 class _LeavingDialog(Dialog):
     def __init__(self, parent: QWidget):
         super().__init__("Joints not saved", parent)
-        self.set_sheet_size(WIDTH)
+        self.set_sheet_width(WIDTH)
         self.answer = Leaving.STAY
         words = "Save the joints you moved?"
         self.content.addWidget(words_label(words, Type.BODY, scheme.ON_SURFACE_VARIANT))

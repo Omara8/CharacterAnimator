@@ -14,7 +14,7 @@ from characteranimator.window.material.scheme import Type
 from characteranimator.window.video_player import VideoPlayer
 from characteranimator.window.widgets import button
 
-WIDTH, HEIGHT = 1200, 820
+WINDOW_SHARE = 0.9
 NOTES = {
     VoicePlace.BESIDE: "The background is transparent and shows black here. "
     "The voice comes from voice.wav, in the same folder.",
@@ -30,13 +30,12 @@ class WatchDialog(Dialog):
         super().__init__(title, parent)
         place = voice_place(file)
         self.player = VideoPlayer()
-        self.content.addWidget(self.player, 1)
+        self.fill_with(self.player, WINDOW_SHARE)
         if note := NOTES.get(place):
             self.content.addWidget(
                 words_label(note, Type.BODY, scheme.ON_SURFACE_VARIANT, wrap=True)
             )
         self.add_action(button("Close", self.accept, Look.TEXT))
-        self.set_sheet_size(WIDTH, HEIGHT)
         self.finished.connect(self.player.release)
         self.player.open(file, place.file_for(file))
         self.player.play()
