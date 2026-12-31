@@ -271,12 +271,12 @@ closes it again.
 The Live screen has the same choices as a video: body, camera, movement and the microphone. Changes glide in while you are live.
 
 **Your camera stands at the side, or low?** Its angle is found by itself, and the character is filmed from the same
-one. When you move the camera, that follows within some seconds. To set it at once, hold your head the way that should count as straight ahead and press "I
-look straight ahead now". The character faces forward from then on, and moves when you do. You see it
-from the same side and height as your camera sees you. With "Move like my mirror image" on, all of it is as in a
-mirror: you look to the left, and it looks to the left of the screen. Without a camera it is centered.
-The switch for this is "Film the character from where my camera stands". Turn it off to choose a side
-and height by hand.
+side. When you move the camera, that follows within some seconds. A camera below your eyes sees you
+looking up while you look ahead. So a look up that lasts longer than two seconds counts as looking ahead,
+and the character is filmed from only a little below its eyes. To set straight ahead at once, look at your
+screen as usual and press "Fix". With "Mirror" on, you look to the left and it looks to
+the left of the screen. Without a camera it is centered. To choose a side and height by hand, press
+"Set by hand" beside "Viewing angle".
 
 | Command | Does |
 |---|---|
@@ -292,12 +292,14 @@ The character can copy you. Each part follows for as long as the camera sees it,
   face is turned away from the camera, it does what the other half does.
 - **Body:** turning, leaning and shrugging, once both shoulders are in the picture.
 - **Arms and hands:** an arm once its hand is in the picture and your shoulders are, with palm and fingers.
+  Not with "Shoulders up", where arms and legs act by themselves.
 - **Legs:** bent knees, steps and lifted feet, once you are in the picture down to the ankles.
 
 Stand or sit as usual for a second at first: how you move is measured against that. From far away the face is
 too small to be found; the body is still copied.
 
-On the Live screen, under "Copy me", choose one. What is missing can be downloaded there.
+On the Live screen, under "Your camera", choose one and press "Start copying me". What is missing can be
+downloaded there.
 
 - **Webcam:** choose it from the list. If it stays dark, close other programs that use it.
 - **Android phone**, with Android 12 or newer, on a USB cable. No app is installed on it.
@@ -313,8 +315,8 @@ On the Live screen, under "Copy me", choose one. What is missing can be download
 
 The phone can stand upright or lie on its side; the picture is turned by itself.
 
-Then choose the front or back camera of the phone, whether the character mirrors you, and how strongly it
-follows. Look straight ahead with a relaxed face and press "I look straight ahead now" when the character
+Then choose the front or back camera of the phone, whether the character mirrors you, and how strong its
+face is. Look at your screen with a relaxed face and press "Fix" when the character
 looks the wrong way.
 
 The camera is on only while the character is shown. Your picture stays on this PC and nothing is recorded.
@@ -324,7 +326,7 @@ The camera is on only while the character is shown. Your picture stays on this P
 | `CharacterAnimator.exe live watch webcam "Name of the webcam"` | Copies your face from that webcam |
 | `CharacterAnimator.exe live watch phone front` (or `back`) | The same from the phone |
 | `CharacterAnimator.exe live watch nothing` | Switches the camera off |
-| `CharacterAnimator.exe live straight` | You look straight ahead now |
+| `CharacterAnimator.exe live straight` | Sets how you look now as straight ahead |
 
 ## Use the character in your own video
 

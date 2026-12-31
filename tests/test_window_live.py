@@ -25,7 +25,7 @@ from characteranimator.service.client import VOICE_PAGE, Listening, Pixels, Watc
 from characteranimator.sound.effects import NORMAL
 from characteranimator.window import live_camera, microphone_list
 from characteranimator.window.background import Background
-from characteranimator.window.live_camera import START_FIRST, LiveCamera
+from characteranimator.window.live_camera import CHOSEN, MINE, START_FIRST, LiveCamera
 from characteranimator.window.live_help import ADDRESS, OutsideHelp, VoiceFile, wave_by_address
 from characteranimator.window.live_page import STREAM_TAB, LivePage
 from characteranimator.window.live_preview import NOT_LIVE, SIZE, LivePreview
@@ -518,7 +518,7 @@ def test_an_unplugged_microphone_stays_in_the_list(running, microphones):
 def test_a_webcam_is_chosen_remembered_and_watched(running, live):
     camera = running._camera
     assert not camera._webcams.isVisible() and not camera._try.isVisible()
-    camera._copies.click()
+    press(camera, "Start copying me")
     wait_for(camera._picture.isVisible)
     choose(camera._webcams, "Tripod")
     wait_for(lambda: len(live.asked) == 2)
@@ -528,13 +528,13 @@ def test_a_webcam_is_chosen_remembered_and_watched(running, live):
     ]
     assert running._settings.value("live_camera") == "webcam"
     assert running._settings.value("live_webcam") == "Tripod"
-    camera._copies.click()
+    press(camera, "Stop copying me")
     wait_for(lambda: live.now.watching.to == "nothing")
     assert not camera._try.isVisible() and running._settings.value("live_camera") == "nothing"
 
 
 def test_a_camera_chosen_before_the_start_is_only_remembered(page, live):
-    page._camera._copies.click()
+    press(page._camera, "Start copying me")
     assert page._settings.value("live_camera") == "webcam" and not live.asked
     assert page._camera._words.text() == START_FIRST
     assert not page._camera._picture.isVisible()
@@ -549,7 +549,7 @@ def test_the_picture_and_the_face_are_shown_only_while_they_can_be_seen(running,
     live.now = replace(live.now, sees_face=True)
     wait_for(camera._straight.isEnabled)
     assert camera._sees.words == "I see your face"
-    press(camera, "I look straight ahead now")
+    press(camera, "Fix")
     wait_for(lambda: live.asked == [("look_straight",)])
     running.hide()
     assert not camera._timer.isActive()
@@ -576,7 +576,7 @@ def test_the_picture_keeps_its_own_shape(size, column, row):
 
 
 def test_the_camera_is_moved_while_live_and_saved_when_let_go(running, live):
-    running._camera._from_here.click()
+    press(running._camera, "Set by hand")
     wait_for(lambda: live.asked)
     live.asked.clear()
     slider = running._looks._everything._sliders["camera_angle"]
@@ -600,18 +600,18 @@ def test_an_angle_is_only_chosen_by_hand_when_the_real_camera_does_not_give_it(p
     choices = page._looks._everything
     assert all(part.isHidden() for part in choices._by_hand)
     assert not choices._from_yours.isHidden()
-    page._camera._from_here.click()
+    press(page._camera, "Set by hand")
     assert not any(part.isHidden() for part in choices._by_hand)
     assert choices._from_yours.isHidden()
 
 
 def test_the_character_can_be_filmed_from_where_the_real_camera_stands(running, live):
     camera = running._camera
-    assert camera._from_here.isChecked() and camera._mirror.isEnabled()
+    assert camera._place._segments[MINE].isChecked() and camera._mirror.isEnabled()
     running._looks._everything.changed.emit({"camera_angle": 20})
     assert running._settings.value("live_view.from_my_camera") is False
-    assert camera._mirror.isEnabled() and not camera._from_here.isChecked()
-    camera._from_here.click()
+    assert camera._mirror.isEnabled() and camera._place._segments[CHOSEN].isChecked()
+    press(camera, "Match my camera")
     assert running._settings.value("live_view.from_my_camera") is True
     assert running._settings.value("live_view.camera_angle") == 0
     wait_for(lambda: live.now.view["from_my_camera"])
@@ -619,7 +619,7 @@ def test_the_character_can_be_filmed_from_where_the_real_camera_stands(running, 
 
 def test_mirror_and_strength_are_saved_and_sent(running, live):
     camera = running._camera
-    camera._from_here.click()
+    press(camera, "Set by hand")
     wait_for(lambda: live.asked)
     live.asked.clear()
     camera._mirror.click()
@@ -636,8 +636,8 @@ def test_a_camera_that_others_switched_off_can_be_turned_on_again(running, live)
     live.now = replace(live.now, watching=Watching("webcam", "Tripod"))
     wait_for(lambda: camera._webcams.currentText() == "Tripod")
     live.now = replace(live.now, watching=Watching())
-    wait_for(camera._turn_on.isVisible)
-    press(camera, "Turn the camera on")
+    wait_for(camera._start.isVisible)
+    press(camera, "Start copying me")
     wait_for(lambda: live.asked == [("watching", Watching("webcam", "Tripod"))])
 
 
@@ -645,7 +645,7 @@ def test_without_a_webcam_it_says_so_and_waits_for_one(running, live, webcams):
     plugged = webcams.pop()
     webcams.clear()
     camera = running._camera
-    camera._copies.click()
+    press(camera, "Start copying me")
     assert camera._no_webcam.isVisible() and not camera._try.isVisible()
     webcams.append(plugged)
     camera._webcams._list_again()

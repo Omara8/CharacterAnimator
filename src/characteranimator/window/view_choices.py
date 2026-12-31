@@ -26,7 +26,9 @@ BODIES = {
     "torso": Choice("Waist up", "It stays on its spot."),
 }
 LIVE_BODIES = {
-    "shoulders": Choice("Shoulders up", "Its face, large. Most hand moves are out of the picture."),
+    "shoulders": Choice(
+        "Shoulders up", "Its face, large. Your camera leads its head and shoulders, not its hands."
+    ),
     **{name: BODIES[name] for name in ("torso", "full")},
 }
 CARD_NARROWEST, CARD_WIDEST = 160, 260
@@ -50,8 +52,8 @@ LOOK_NOTES = {
     "screen": "The character looks past the edge of the picture, and out of it now and then.",
 }
 FROM_YOUR_CAMERA = (
-    "The angle comes from your camera by itself. To choose one by hand, turn that off under "
-    '"Copy me".'
+    "The angle comes from your camera by itself. To choose one by hand, press “Set by hand” under "
+    "“Your camera”."
 )
 BESIDE_SCREEN = 35  # degrees, for a camera that stood too near the screen
 ZOOM_STEPS = 100  # of the slider, to the usual size

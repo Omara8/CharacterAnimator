@@ -177,6 +177,19 @@ def test_only_what_is_seen_is_copied_and_the_rest_acts_by_itself(character):
     assert np.allclose(copied.spot("LeftFoot"), alone.spot("LeftFoot"), atol=0.01)
 
 
+def test_shoulders_up_follows_the_shoulders_and_leaves_arms_and_legs_alone(character):
+    copied, alone = Copied(character), Copied(character, is_seen=False)
+    copied.act(**RAISED)
+    for one in (copied, alone):
+        one.performer.show_view(LiveViewSettings(body="shoulders"))
+    copied.act(**RAISED)
+    alone.act(2 + 2, is_seen=False)
+    posture = copied.performer._posture
+    assert set(posture.arm_shares.values()) == {0} and posture.leg_share == 0
+    assert posture.trunk_share == 1
+    assert np.allclose(copied.spot("LeftHand"), alone.spot("LeftHand"), atol=0.06)
+
+
 def test_nothing_leaps_when_the_body_comes_and_goes(character):
     copied, last = Copied(character, is_seen=False), None
     for is_seen in (True, False, True, True):
@@ -289,4 +302,6 @@ def test_the_height_of_the_camera_is_found_while_the_person_moves(character, bel
         frame = performer.act(SILENCE, face, None)
     gap = frame.eye - frame.target
     height = np.degrees(np.arctan2(gap[1], np.hypot(gap[0], gap[2])))
-    assert height == pytest.approx(-below, abs=3)
+    assert -8 <= height < -6  # never as low as the camera, or it would seem to look up
+    place = np.degrees(performer._face.camera.camera_place)
+    assert place[1] == pytest.approx(-below, abs=3)

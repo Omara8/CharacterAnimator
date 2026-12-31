@@ -59,7 +59,7 @@ while you play. [More about it](docs/TECHNICAL.md#live)
 
 ### Your face from a camera
 
-The live character can also copy you: face, body, arms, hands and legs, whatever the camera sees. On the **Live** screen, under **Copy me**, choose a webcam or an Android phone:
+The live character can also copy you: face, body, arms, hands and legs, whatever the camera sees. On the **Live** screen, under **Your camera**, choose a webcam or an Android phone and press **Start copying me**:
 
 - **Webcam:** choose it from the list. Nothing else is needed.
 - **Android phone:** any phone with Android 12 or newer, connected with a USB cable. Nothing is installed on

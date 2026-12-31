@@ -56,6 +56,7 @@ FOLLOWED_LIMITS = {"head_turn": 0.9, "head_nod": 0.6, "head_tilt": 0.55}
 # What of a bend of the trunk reaches the head, after the neck has made up for some of it.
 TRUNK_CARRIES = {"twist": 0.4, "forward": 0.4, "side": 0.5}
 HEAD_ON_TRUNK = (("head_turn", "twist"), ("head_nod", "forward"), ("head_tilt", "side"))
+LOWEST_CAMERA = np.radians(8)  # from further below, a character seems to look up
 FINGER_DRIFT_HZ, FINGER_DRIFT = (0.21, 0.24, 0.27, 0.30), 0.03
 
 
@@ -148,12 +149,15 @@ class LivePerformer:
 
     @property
     def _users_camera(self) -> tuple[float, float] | None:
-        """Its angle and height. In a mirror it stands on the other side."""
+        """The angle and height to film the character from. In a mirror it is the other side, and a
+        camera that stands low only counts as a little below the eyes."""
         place = self._face.camera.camera_place
-        if place is None or not self._mirror:
-            return place
+        if place is None:
+            return None
         angle, height = place
-        return -angle, height
+        if height < 0:
+            height = LOWEST_CAMERA * float(np.tanh(height / LOWEST_CAMERA))
+        return -angle if self._mirror else angle, height
 
     def _follow_face(self) -> None:
         self._face.camera.follow(self._mirror, self._strength)
@@ -183,6 +187,7 @@ class LivePerformer:
             self._face.camera.straight,
             mirror=self._mirror,
             as_filmed=self._view.from_my_camera,
+            has_limbs=self._view.body != "shoulders",
         )
         self._go_to_users_camera()
         self._film(time, heard.is_stressed, face.followed.share)

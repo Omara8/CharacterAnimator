@@ -46,8 +46,8 @@ FIXED = (
 FIXED_NAMES: dict[tuple[Action, str | None], tuple[str, str]] = {
     ("live", None): ("Start or stop", "Start or stop"),
     ("character", None): ("Next character", "Character"),
-    ("face", None): ("Copy me, on or off", "Copy me"),
-    ("straight", None): ("I look straight ahead now", "Look straight"),
+    ("face", None): ("Start or stop copying me", "Copy me"),
+    ("straight", None): ("Fix where the character looks", "Look straight"),
     ("mute", None): ("Mute, on or off", "Mute"),
     ("preset", NORMAL): ("Normal voice", "Normal"),
 }

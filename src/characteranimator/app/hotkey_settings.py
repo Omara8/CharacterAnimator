@@ -8,7 +8,7 @@ Action = Literal[
     "live",  # start or stop
     "character",  # the one with the id in `value`; the next one without
     "face",  # copy my face, on or off
-    "straight",  # I look straight ahead now
+    "straight",  # fix where the character looks
     "mute",  # on or off
     "preset",  # the voice preset with the id in `value`
     "move",

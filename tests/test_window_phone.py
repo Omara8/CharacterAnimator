@@ -116,7 +116,7 @@ def press(widget, words: str) -> None:
 
 def use_phone(camera) -> None:
     camera._sources.picked.emit("phone")
-    camera._copies.click()
+    press(camera, "Start copying me")
 
 
 def test_the_guide_moves_on_with_the_phone(guide):
@@ -202,7 +202,7 @@ def test_only_what_is_missing_is_offered(camera, phones):
     camera._guide._look_again()
     wait_for(lambda: not camera._guide.lacks_adb)
     assert [each.id for each in camera._get._getting] == ["mediapipe-face", "phone-camera"]
-    camera._copies.click()
+    press(camera, "Stop copying me")
     assert not camera._get.isVisible()
 
 

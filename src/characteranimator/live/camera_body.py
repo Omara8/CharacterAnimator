@@ -160,10 +160,12 @@ class CameraBody:
         *,
         mirror: bool,
         as_filmed: bool = False,
+        has_limbs: bool = True,
     ) -> Posture:
         """`straight` is how the camera sees a head that looks straight ahead: turn, nod, tilt.
         Without a face, as from far away, the shoulders have to tell it. `as_filmed` keeps the chest
-        turned away from the head as it is, for a character seen from the same place."""
+        turned away from the head as it is, for a character seen from the same place. Without
+        `has_limbs` only the trunk is followed, and arms and legs act by themselves."""
         if straight is None and seen is not None:
             straight = self._straight_by_shoulders(seen)
         if straight is None or seen is None:
@@ -179,6 +181,9 @@ class CameraBody:
             x, _, z = matrix_of(*straight).T @ view.T @ chest[:, 2]
             trunk[1] = np.clip(np.arctan2(x, z), -MOST_TWIST, MOST_TWIST)
         self._trunk.step(trunk, min(sure[at.LEFT_SHOULDER], sure[at.RIGHT_SHOULDER]))
+        if not has_limbs:
+            self._let_go_of_limbs()
+            return self._posture(mirror)
         for side in SIDES:
             self._follow_arm(side, points @ chest, sure, seen, view.T @ chest)
         legs = [at.LEFT_HIP, at.RIGHT_HIP, at.LEFT_KNEE, at.RIGHT_KNEE]
@@ -205,7 +210,11 @@ class CameraBody:
         return self._from_shoulders
 
     def _let_go(self) -> None:
-        for part in (self._trunk, self._legs, *self._arms.values()):
+        self._trunk.step(None, 0.0)
+        self._let_go_of_limbs()
+
+    def _let_go_of_limbs(self) -> None:
+        for part in (self._legs, *self._arms.values()):
             part.step(None, 0.0)
 
     def _trunk_goal(self, points: np.ndarray, sure: np.ndarray) -> np.ndarray | None:

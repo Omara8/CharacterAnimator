@@ -24,6 +24,9 @@ SETTLE_S = 6.0  # how slowly the usual look of the lids and of closed lips is fo
 SHUT = 0.42  # a blink from here on says nothing about how open the eyes usually are
 CLOSED_LIPS = ("mouthShrug", "mouthPress", "mouthRoll")  # an open mouth has none of these
 COMES_ROUND_S = 8.0  # how slowly a character filmed like the user follows a camera that is moved
+# Who seems to look up by this many radians, for longer than this, looks ahead over a low camera.
+SEEMS_UP, SEEMS_UP_FOR_S = 0.05, 2.0
+UP_COMES_ROUND_S = 1.0  # how slowly that becomes straight ahead
 LONGEST_GAP_S = 0.5  # between two pictures; after more, nothing is known about the time between
 
 # As the camera sees them, shape -> (amount on a relaxed face, amount at which it is full).
@@ -69,6 +72,9 @@ EYE_REACH = np.array([0.5, 0.4])  # radians to the side and up or down at a full
 HEAD_LIMITS = np.array([0.90, 0.60, 0.55])  # turn, nod, tilt
 FREELY = 0.7  # of a limit: up to here the head goes exactly as far as the person's
 GAZE_LIMITS = np.array([0.9, 0.6])
+# Of turn, nod, tilt, eyes to the side and eyes down.
+IS_HEAD = np.array([True, True, True, False, False])
+UP_AND_DOWN = np.array([False, True, False, False, True])
 
 SHAPES = tuple(one for name in RANGES for one in both_sides(name))
 
@@ -128,6 +134,7 @@ class CameraFace:
         self._lately: list[tuple[float, np.ndarray]] = []  # when, and the angles
         self._finding, self._wants_straight = True, False
         self._comes_round = False
+        self._up_for = np.zeros(5)  # seconds that each of these has seemed to look up
         self._last: FaceSeen | None = None
         self._amounts, self._angles = RELAXED, np.zeros(5)
         self._hidden = np.zeros(2)  # how far the camera cannot see the left and right half
@@ -140,7 +147,7 @@ class CameraFace:
 
     def come_round(self, comes_round: bool) -> None:
         """Whether straight ahead slowly becomes the way the head is held most, so that the place
-        of the camera stays right when it is moved."""
+        of the camera stays right when it is moved. A lasting look up always becomes it."""
         self._comes_round = comes_round
 
     def look_straight(self) -> None:
@@ -186,7 +193,7 @@ class CameraFace:
             self._angles = np.array([seen.turn, seen.nod, seen.tilt, *eyes])
             self._settle(gap)
             self._find_straight(seen.at)
-            if self._comes_round and not self._finding:
+            if not self._finding:
                 self._come_round(gap)
         if self._wants_straight:
             self._finding, self._straight = False, self._angles
@@ -226,9 +233,14 @@ class CameraFace:
         self._relaxed = np.minimum(usual, self._full * MOST_RELAXED)
 
     def _come_round(self, gap: float) -> None:
-        share = 1 - np.exp(-min(gap, LONGEST_GAP_S) / COMES_ROUND_S)
-        way = np.array([share, share, share, 0, 0])
-        self._straight = self._straight + (self._angles - self._straight) * way
+        gap = min(gap, LONGEST_GAP_S)
+        moved = self._angles - self._straight
+        is_lasting = self._up_for > SEEMS_UP_FOR_S  # and goes on until nothing of it is left
+        seems_up = UP_AND_DOWN & (moved < np.where(is_lasting, 0.0, -SEEMS_UP))
+        self._up_for = np.where(seems_up, self._up_for + gap, 0.0)
+        shares = (1 - np.exp(-gap / COMES_ROUND_S)) * (IS_HEAD & self._comes_round)
+        shares[self._up_for > SEEMS_UP_FOR_S] = 1 - np.exp(-gap / UP_COMES_ROUND_S)
+        self._straight = self._straight + moved * shares
 
     def _start_springs(self) -> None:
         """A returning face starts where it is, not where the last one was."""

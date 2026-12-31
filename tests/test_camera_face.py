@@ -130,6 +130,18 @@ def test_the_place_of_the_users_camera_is_known_after_a_still_second():
     assert camera.camera_place is None
 
 
+def test_a_lasting_look_up_is_a_low_camera_and_a_short_one_is_a_look_up():
+    camera, filmed = looking(mirror=False)
+    up = {"nod": np.radians(-20), "eyeLookUpLeft": 0.5, "eyeLookUpRight": 0.5}
+    short = followed(camera, filmed, 1.5, **up)
+    assert np.degrees(short.nod) == pytest.approx(-20, abs=0.5)
+    lasting = followed(camera, filmed, 6, **up)
+    assert np.degrees(lasting.nod) == pytest.approx(0, abs=3)
+    assert abs(lasting.gaze[1]) < 0.06
+    down = followed(camera, filmed, 1, nod=0.0, eyeLookUpLeft=0.5, eyeLookUpRight=0.5)
+    assert np.degrees(down.nod) > 15
+
+
 @pytest.mark.parametrize("turn", [0.0, 0.4, -0.4])
 def test_on_the_screen_a_mirror_image_faces_the_other_side(character, turn):
     def across_the_screen(mirror: bool) -> float:
@@ -186,7 +198,7 @@ def test_filmed_from_the_users_camera_it_looks_ahead_and_all_of_it_can_be_mirror
     frame = act(6)
     away = frame.eye - frame.target
     assert np.degrees(np.arctan2(away[0], away[2])) == pytest.approx(40 * side, abs=1)
-    assert np.degrees(np.arcsin(away[1] / np.linalg.norm(away))) == pytest.approx(-25, abs=1)
+    assert -8 <= np.degrees(np.arcsin(away[1] / np.linalg.norm(away))) < -7
     assert abs(head_of(character, frame)[0, 2]) < 0.1
     assert head_of(character, act(1.5, turn=0.4))[0, 2] * side > 0.25
     performer.forget_camera()
