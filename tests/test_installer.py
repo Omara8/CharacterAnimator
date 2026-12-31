@@ -146,7 +146,7 @@ def test_nothing_is_changed_while_the_program_runs(project, places):
     with subprocess.Popen(waiting, stdin=subprocess.PIPE, env=environment):
         for script in ("install.ps1", "uninstall.ps1"):
             code, words = run(script, *places, "-Yes")
-            assert (code, "Close both" in words) == (1, True), words
+            assert (code, "turn the hotkeys off" in words) == (1, True), words
     assert {file: file.stat().st_mtime_ns for file in files_in(project.parent)} == before
 
 

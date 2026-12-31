@@ -1,5 +1,7 @@
 """A quick, small version of the video, to judge the movements before the full one is made."""
 
+from dataclasses import dataclass
+
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QHideEvent, QShowEvent
 from PySide6.QtWidgets import QStackedWidget, QWidget
@@ -38,6 +40,19 @@ ABOUT = "Small and quick, with the voice. The steps before filming run first whe
 BAR_WIDTH = 320
 
 
+@dataclass(frozen=True)
+class Filmed:
+    """What the preview is of: a video, or one layer of a video."""
+
+    videos: VideoLibrary  # the one that holds it
+    choices: VideoChoices
+    name: str
+    request: JobRequest  # makes the preview
+
+    def read(self) -> Preview:
+        return read_preview(self.videos.get(self.name), self.choices.settings(self.name))
+
+
 class PreviewTab(QWidget):
     def __init__(
         self,
@@ -55,7 +70,7 @@ class PreviewTab(QWidget):
         self._background = background
         self._needs = needs
         needs.changed.connect(self._allow)
-        self._video = ""
+        self._filmed: Filmed | None = None
         self._job: Job | None = None
         self._make = button("Make a quick preview", self._start, Look.FILLED, Drawing.PLAY)
         self._again = button("Make it again", self._start, Look.TONAL, Drawing.AGAIN)
@@ -92,9 +107,13 @@ class PreviewTab(QWidget):
         events.happened.connect(self._follow)
 
     def open_video(self, video: str) -> None:
-        self._video = video
+        request = JobRequest(video, preview=True)
+        self.open(Filmed(self._videos, self._choices, video, request))
+
+    def open(self, filmed: Filmed) -> None:
+        self._filmed = filmed
         self._message.hide()
-        self._needs.open_video(video)
+        self._needs.open_video(filmed.name)
         self._allow()
         self._player.release()
         self._views.setCurrentWidget(self._reading)
@@ -107,7 +126,7 @@ class PreviewTab(QWidget):
 
     def showEvent(self, event: QShowEvent) -> None:
         super().showEvent(event)
-        if self._video and not event.spontaneous():
+        if self._filmed and not event.spontaneous():
             self._refresh()
 
     def hideEvent(self, event: QHideEvent) -> None:
@@ -131,15 +150,15 @@ class PreviewTab(QWidget):
         return result
 
     def _refresh(self) -> None:
-        name = self._video
+        filmed = self._filmed
         self._background.run(
-            lambda: read_preview(self._videos.get(name), self._choices.settings(name)),
-            lambda preview: self._show_preview(name, preview),
+            filmed.read,
+            lambda preview: self._show_preview(filmed, preview),
             lambda error: self._say(error_words(error), Tone.BAD),
         )
 
-    def _show_preview(self, name: str, preview: Preview) -> None:
-        if name != self._video or self._job or not self.isVisible():
+    def _show_preview(self, filmed: Filmed, preview: Preview) -> None:
+        if filmed != self._filmed or self._job or not self.isVisible():
             return
         if preview.file is None:
             self._views.setCurrentWidget(self._empty)
@@ -153,7 +172,7 @@ class PreviewTab(QWidget):
         self._message.hide()
         self._player.release()  # Windows does not let an open file be replaced
         try:
-            job = self._jobs.submit(JobRequest(self._video, preview=True))
+            job = self._jobs.submit(self._filmed.request)
         except AppError as error:
             self._say(error_words(error), Tone.BAD)
             return
@@ -177,7 +196,7 @@ class PreviewTab(QWidget):
         self._bar.set_busy(True)
 
     def _is_ours(self, job: Job) -> bool:
-        return job.request.video == self._video and job.request.preview
+        return self._filmed is not None and job.request == self._filmed.request
 
     def _follow(self, event: JobEvent) -> None:
         if not self._is_ours(event.job):

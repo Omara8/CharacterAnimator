@@ -13,6 +13,7 @@ from pathlib import Path
 from characteranimator.ai_folder import HELPER
 from characteranimator.app.errors import AppError
 from characteranimator.camera.line import (
+    BODY,
     HOST,
     KEY,
     PICTURE,
@@ -23,13 +24,14 @@ from characteranimator.camera.line import (
     read_picture,
 )
 from characteranimator.camera.pictures import Camera
-from characteranimator.camera.seen import FaceSeen
+from characteranimator.camera.seen import BodySeen, FaceSeen
 from characteranimator.core.processes import NEW_START, NO_WINDOW
 from characteranimator.places import IS_PACKAGED
 from characteranimator.programs import program_path
 
 FOLDER, MODEL = "mediapipe-face", "face_landmarker.task"
-FACE_IS_GONE_S = 0.4
+BODY_MODEL, HAND_MODEL = "pose_landmarker_lite.task", "hand_landmarker.task"
+GONE_S = 0.4
 COMES_UP_WITHIN_S = 30
 PROVES_ITSELF_WITHIN_S = 2
 ENDS_WITHIN_S = 3
@@ -53,9 +55,10 @@ class Watcher:
         A lost phone stays lost, with a `problem`, until this is called with a new port.
         """
         self.stop()
-        orders = Orders(camera, self._find_ffmpeg(), self._folder / HELPER, self._folder / MODEL)
-        if not orders.helper.is_dir() or not orders.model.is_file():
-            raise AppError("Face tracking is not installed", "Get it in Settings, under Models")
+        models = [self._folder / name for name in (MODEL, BODY_MODEL, HAND_MODEL)]
+        orders = Orders(camera, self._find_ffmpeg(), self._folder / HELPER, *models)
+        if not orders.helper.is_dir() or not all(model.is_file() for model in models):
+            raise AppError("Camera tracking is not installed", "Get it in Settings, under Models")
         self._session = _Session(orders)
 
     def stop(self) -> None:
@@ -66,9 +69,12 @@ class Watcher:
     @property
     def seen(self) -> FaceSeen | None:
         """None when there was no face for a moment."""
-        session = self._session
-        seen = session.seen if session else None
-        return seen if seen and time.monotonic() - seen.at <= FACE_IS_GONE_S else None
+        return _if_new(self._session.seen if self._session else None)
+
+    @property
+    def body(self) -> BodySeen | None:
+        """None when there was no body for a moment."""
+        return _if_new(self._session.body if self._session else None)
 
     @property
     def picture(self) -> bytes | None:
@@ -94,6 +100,7 @@ class _Session:
 
     def __init__(self, orders: Orders):
         self.seen: FaceSeen | None = None
+        self.body: BodySeen | None = None
         self.picture: bytes | None = None
         self.problem = ""
         self._orders = orders
@@ -139,7 +146,7 @@ class _Session:
             finally:
                 self._line = None
                 line.close()
-        self.seen = self.picture = None
+        self.seen = self.body = self.picture = None
         self.problem = self.problem or STOPPED
         _see_off(process)
 
@@ -171,12 +178,18 @@ class _Session:
         for message in line.messages():
             if SEEN in message:
                 self.seen = FaceSeen(**message[SEEN])
+            elif BODY in message:
+                self.body = BodySeen(**message[BODY])
             elif PICTURE in message:
                 self.picture = read_picture(message)
             elif PROBLEM in message:
                 self.problem = message[PROBLEM]
                 if self.problem:
                     self.picture = None
+
+
+def _if_new[Seen: (FaceSeen, BodySeen)](seen: Seen | None) -> Seen | None:
+    return seen if seen and time.monotonic() - seen.at <= GONE_S else None
 
 
 def start_looking(port: int, key: str) -> subprocess.Popen:

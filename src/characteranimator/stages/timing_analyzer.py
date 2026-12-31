@@ -9,7 +9,7 @@ from characteranimator.ai_folder import ai_folder
 from characteranimator.config import speech_settings
 from characteranimator.core.stage import Stage, StageContext, StageError, StageResult
 from characteranimator.script import SCRIPT_FILE, ScriptError, parse_script, read_script
-from characteranimator.stages.common import find_tool
+from characteranimator.stages.common import VOICE_FILE, find_tool
 from characteranimator.transcribing.heard_text import TRANSCRIPT_FILE, WORDS_FILE
 from characteranimator.transcribing.mouth_cues import find_mouth_cues
 from characteranimator.transcribing.recogniser import Transcript
@@ -25,8 +25,6 @@ from characteranimator.transcribing.timing import (
 )
 from characteranimator.transcribing.transcriber import transcribe
 from characteranimator.transcribing.transcript_text import transcript_text
-
-VOICE_FILE = "voice.wav"
 
 
 class TimingAnalyzer(Stage):

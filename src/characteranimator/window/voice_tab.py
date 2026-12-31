@@ -4,17 +4,18 @@ from collections.abc import Callable
 from pathlib import Path
 
 from PySide6.QtCore import Signal
-from PySide6.QtWidgets import QFileDialog, QWidget
+from PySide6.QtWidgets import QWidget
 
 from characteranimator.app.errors import AppError
+from characteranimator.app.sound_shape import sound_seconds
 from characteranimator.app.video_needs import VideoNeeds
-from characteranimator.app.video_summary import sound_seconds
 from characteranimator.app.videos import RECORDING_FILES, VideoLibrary
 from characteranimator.app.voice_keeping import VideoVoice, keep_sample
 from characteranimator.voices.choice import is_configured
 from characteranimator.voices.generator import LONGEST_SAMPLE_SECONDS
 from characteranimator.window.choice_cards import ChoiceCard, ChoiceCards
 from characteranimator.window.file_drop import FileDrop
+from characteranimator.window.file_picking import choose_file
 from characteranimator.window.folding import Fold, Notice
 from characteranimator.window.icons import Drawing
 from characteranimator.window.material import dialogs
@@ -22,6 +23,7 @@ from characteranimator.window.material.buttons import Look
 from characteranimator.window.recording_view import RecordingView
 from characteranimator.window.settings_parts import card, fill_page
 from characteranimator.window.theme import Tone
+from characteranimator.window.voice_preset_card import VoicePresetCard
 from characteranimator.window.voice_settings import VoiceSettingsCard
 from characteranimator.window.widgets import button, column, error_words, row, sign
 
@@ -44,6 +46,7 @@ class VoiceTab(QWidget):
         voice: VideoVoice,
         settings: VoiceSettingsCard,
         samples: Path,
+        preset: VoicePresetCard,
     ):
         """`settings` sets up what `voice` keeps. `samples` is the folder for copied voices."""
         super().__init__()
@@ -52,6 +55,7 @@ class VoiceTab(QWidget):
         self._voice = voice
         self._settings = settings
         self._samples = samples
+        self._preset = preset
         self._video = ""
         self._picked: dict[str, str] = {}  # what was pressed for each video since the app started
         self._message = Notice(Tone.BAD, gap=12)
@@ -77,9 +81,11 @@ class VoiceTab(QWidget):
         self._recorded = Fold(self._recording_card(), gap=12)
         self._made = Fold(settings, gap=12)
         settings.changed.connect(self.changed)
-        both = QWidget()
-        both.setLayout(column(top, self._recorded, self._made, gap=0))
-        fill_page(self, both)
+        preset.changed.connect(self.changed)
+        self._sound = Fold(preset, gap=12)
+        parts = QWidget()
+        parts.setLayout(column(top, self._recorded, self._made, self._sound, gap=0))
+        fill_page(self, parts)
 
     @property
     def source(self) -> str | None:
@@ -94,6 +100,7 @@ class VoiceTab(QWidget):
         self._video = self._voice.video = video
         self._message.leave()
         self._settings.look()
+        self._preset.open_video(video)
         self._refresh()
 
     def _recording_card(self) -> QWidget:
@@ -121,6 +128,7 @@ class VoiceTab(QWidget):
         self._sources.choose(source)
         self._recorded.set_open(source == RECORDING)
         self._made.set_open(source == SCRIPT)
+        self._sound.set_open(source is not None)
         if recording:
             self._recording.show_file(recording)
         self._drop.setVisible(recording is None)
@@ -143,11 +151,8 @@ class VoiceTab(QWidget):
         self.changed.emit()
 
     def _browse(self) -> None:
-        chosen, _ = QFileDialog.getOpenFileName(
-            self, "Choose a recording", filter="Sound (*.wav *.mp3)"
-        )
-        if chosen:
-            self._use(Path(chosen))
+        if chosen := choose_file(self, "Choose a recording", "Sound (*.wav *.mp3)"):
+            self._use(chosen)
 
     def _use(self, file: Path) -> None:
         self._change(lambda: self._videos.set_recording(self._video, file))

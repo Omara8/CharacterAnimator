@@ -6,6 +6,7 @@ import pytest
 from characteranimator.config import LiveViewSettings
 from characteranimator.figure.character import load_character
 from characteranimator.figure.maths import ease, follow
+from characteranimator.live.gestures import Gestures
 from characteranimator.live.hearing import SILENCE, Ear, Heard
 from characteranimator.live.listener import PATIENCE, Listener
 from characteranimator.live.moves import MovePlayer
@@ -78,6 +79,11 @@ def test_what_leaks_from_headphones_is_not_taken_for_a_voice(before, leak):
     assert {strongest(one) for one in heard[-19 * FPS :]} == {"X"}
 
 
+def test_a_loud_noise_does_not_hide_a_soft_voice_for_long():
+    heard = listen(np.concatenate([tone(300, 0.6, 0.5), tone(300, 0.04, 5)]))
+    assert strongest(heard[-1]) != "X"
+
+
 def test_after_a_shout_it_gets_used_to_the_usual_voice_again():
     heard = listen(np.concatenate([tone(300, 0.6, 1), tone(300, 0.15, 25)]))
     assert heard[FPS + 3].level < 0.3 < 0.5 < heard[-1].level
@@ -106,6 +112,22 @@ def test_a_new_move_takes_over_both_hands():
     player.start("thumbs up", 0.5)
     assert not player.hand(LEFT, 0.5)[1]
     assert not player.hand(LEFT, 1.5)[1]
+
+
+def test_a_stressed_word_never_interrupts_what_was_asked_for():
+    player = MovePlayer()
+    gestures, started, begin = Gestures(player, np.random.default_rng(1)), [], player.start
+
+    def start(name: str, *how, **more) -> None:
+        started.append(name)
+        begin(name, *how, **more)
+
+    player.start = start
+    gestures.play("wave", 2.0)
+    gestures.beat(0.8, 2.2)
+    assert started == ["wave"]
+    gestures.beat(0.8, 20.0)
+    assert len(started) == 2
 
 
 def test_unknown_wishes_are_refused(character):
@@ -161,6 +183,16 @@ def test_a_whole_body_is_shown_from_the_ground_up(character):
     half = np.linalg.norm(frame.eye - frame.target) * np.tan(np.radians(frame.lens) / 2)
     assert frame.target[1] - half < 0
     assert frame.target[1] + half > character.proportions.landmarks[-1]
+
+
+def test_shoulders_up_shows_the_whole_head_and_little_else(character):
+    performer = LivePerformer(character, FPS)
+    performer.show_view(LiveViewSettings(body="shoulders"))
+    frame = performer.act(SILENCE)
+    half = np.linalg.norm(frame.eye - frame.target) * np.tan(np.radians(frame.lens) / 2)
+    crown, height = frame.target[1] + half, character.proportions.landmarks[-1]
+    assert crown > height
+    assert 0.6 * height < frame.target[1] - half < 0.8 * height
 
 
 def test_a_dynamic_camera_moves_without_a_leap_and_stays_beside_the_screen(character):

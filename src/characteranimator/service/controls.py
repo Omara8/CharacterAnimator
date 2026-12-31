@@ -1,6 +1,6 @@
 """Hands wishes from other threads to the one thread in which the character lives."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from concurrent.futures import Future
 from threading import Lock
 
@@ -44,6 +44,16 @@ class LiveControls(QObject):
     def listen(self, to: str, name: str | None) -> None:
         self._ask(lambda: self._engine.listen(to, name))
 
+    def use_preset(self, preset_id: str) -> None:
+        self._ask(lambda: self._engine.use_preset(preset_id))
+
+    def mute(self, muted: bool) -> None:
+        self._ask(lambda: self._engine.mute(muted))
+
+    def voice(self) -> Iterator[bytes]:
+        """What `VoiceOut.listen` gives. The caller waits for each piece in its own thread."""
+        return self._engine.voice_out.listen()
+
     def watch(self, to: str, name: str | None = None) -> None:
         self._ask(lambda: self._engine.watch(to, name))
 
@@ -55,9 +65,6 @@ class LiveControls(QObject):
 
     def change_view(self, /, **changes: object) -> None:
         self._ask(lambda: self._engine.change_view(changes))
-
-    def match_camera(self) -> None:
-        self._ask(self._engine.match_camera)
 
     def camera_picture(self) -> bytes | None:
         """Answers at once, like `state`."""

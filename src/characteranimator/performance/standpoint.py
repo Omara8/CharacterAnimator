@@ -11,6 +11,7 @@ LENS = 24.0
 WHOLE_BODY = (-0.13, 2.07)
 FROM_KNEES = (0.62, 1.95)
 FROM_CHEST = (1.03, 1.90)  # hands hanging down stay out of the picture
+FROM_SHOULDERS = (1.34, 1.90)
 NEAR = (1.16, 1.90)
 PUSH_IN = 0.95  # how near the slow move of a shot ends, as a share of where it began
 

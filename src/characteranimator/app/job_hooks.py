@@ -5,6 +5,8 @@ from threading import Event
 from characteranimator.app.job_events import (
     Job,
     JobListener,
+    LayerFinished,
+    LayerStarted,
     LogLine,
     StageFinished,
     StageProgress,
@@ -26,6 +28,12 @@ class JobHooks:
         self._stop = stop
         self._stage = ""
         self._reported = 0.0
+
+    def layer_started(self, layer: str, number: int, count: int) -> None:
+        self._emit(LayerStarted(self._job, layer, number, count))
+
+    def layer_finished(self, layer: str, problem: str = "", fix: str = "") -> None:
+        self._emit(LayerFinished(self._job, layer, problem, fix))
 
     def stage_started(self, stage: str) -> None:
         self._stage = stage

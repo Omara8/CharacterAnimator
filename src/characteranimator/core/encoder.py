@@ -45,8 +45,32 @@ def voice_for(seconds: float, bitrate: str, starts_s: float = 0) -> list[str]:
     The length is given because `-shortest` sometimes misses the end of a silence without end,
     and FFmpeg then never stops.
     """
+    return _sound_until(seconds, starts_s, "aac", "-b:a", bitrate)
+
+
+def _sound_until(seconds: float, starts_s: float, *codec: str) -> list[str]:
     delayed = f"adelay={round(starts_s * 1000)}:all=1,apad"
-    return ["-af", delayed, "-c:a", "aac", "-b:a", bitrate, "-t", f"{seconds:.6f}"]
+    return ["-af", delayed, "-c:a", *codec, "-t", f"{seconds:.6f}"]
+
+
+def new_sound_arguments(
+    film: Path, sound: Path, seconds: float, starts_s: float, target: Path
+) -> list[str]:
+    """The same pictures, copied, with `sound` in place of any the film had. A .mov gets it as it
+    is, which editing programs like best."""
+    is_movie = target.suffix == ".mov"
+    codec = ("pcm_s16le",) if is_movie else ("aac", "-b:a", "256k")
+    at_the_front = () if is_movie else ("-movflags", "+faststart")
+    return [
+        *("-i", str(film), "-i", str(sound), "-map", "0:v", "-map", "1:a", "-c:v", "copy"),
+        *_sound_until(seconds, starts_s, *codec),
+        *(*at_the_front, str(target)),
+    ]
+
+
+def silent_arguments(film: Path, target: Path) -> list[str]:
+    """The same pictures, copied, without a sound."""
+    return ["-i", str(film), "-map", "0:v", "-c", "copy", "-an", str(target)]
 
 
 def plain_colour_arguments(

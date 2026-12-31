@@ -5,7 +5,7 @@ from pathlib import Path
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QLabel
 
-from characteranimator.app.video_summary import sound_seconds
+from characteranimator.app.sound_shape import sound_seconds
 from characteranimator.window.file_drop import DropTarget
 from characteranimator.window.icons import Drawing, picture
 from characteranimator.window.material import scheme

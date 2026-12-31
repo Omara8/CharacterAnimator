@@ -6,6 +6,7 @@ from characteranimator.service.client import LiveState
 from characteranimator.window.folding import Notice
 from characteranimator.window.icons import Drawing
 from characteranimator.window.live_remote import LiveNews
+from characteranimator.window.live_sound import Sound, sound_of
 from characteranimator.window.live_voice import MICROPHONE, RECORDING
 from characteranimator.window.material.buttons import Look
 from characteranimator.window.material.card import Card
@@ -13,11 +14,16 @@ from characteranimator.window.material.chips import StatusChip
 from characteranimator.window.theme import Tone
 from characteranimator.window.widgets import button, column, row, text
 
-OFF = "Choose below, then press Start. The character runs in the background."
+OFF = "Choose below, then press Start. It runs in the background."
 COMING = "The character comes up in a few seconds."
 NOBODY = "Add a 3D character first, right below."
 HIDDEN = "It pauses, and uses almost nothing of this PC."
 HEARS = {MICROPHONE: "listens to the microphone", RECORDING: "listens to a recording"}
+SENDS = {
+    Sound.SENDING: "Picture and voice go out as two separate sources.",
+    Sound.MUTED: "The voice is muted, only the picture goes out.",
+    Sound.SILENT: "Only the picture goes out.",
+}
 
 
 class LiveStateCard(Card):
@@ -41,16 +47,17 @@ class LiveStateCard(Card):
         super().__init__(layout)
         self._offer()
 
-    def show_news(self, news: LiveNews, has_character: bool) -> None:
+    def show_news(self, news: LiveNews, name: str) -> None:
+        """`name` is that of the character on stage or chosen, empty when there is none."""
         state = news.state
         if state is None:
-            self._show_off(news.problem, has_character)
+            self._show_off(news.problem, bool(name))
         elif state.character is None and not news.problem:
             self._show_busy("Starting", COMING)
             self._offer(self._stop)
         elif state.shown:
             self._chip.show_words("Live", Tone.GOOD)
-            self._words.setText(_doing(state))
+            self._words.setText(_doing(state, name))
             self._offer(self._stop)
         else:
             self._chip.show_words("Hidden", Tone.QUIET)
@@ -92,7 +99,7 @@ class LiveStateCard(Card):
             one.setVisible(one in buttons)
 
 
-def _doing(state: LiveState) -> str:
+def _doing(state: LiveState, name: str) -> str:
     hears = HEARS.get(state.listening.to, "listens to nothing")
-    pace = f"{state.pictures_per_second:.0f} pictures a second"
-    return f"The character {hears}. {pace}. It goes on when you close this app."
+    who = name or "The character"
+    return f"{who} {hears}. {SENDS[sound_of(state)]} It goes on when you close this app."

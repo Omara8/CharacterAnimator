@@ -14,6 +14,7 @@ from characteranimator.app.job_events import (
     JobNeedsApproval,
     JobStarted,
     JobStopped,
+    LayerStarted,
     StageProgress,
     StageStarted,
 )
@@ -74,6 +75,9 @@ class JobBar(QWidget):
                 self._begin(job, what)
             case _ if self._job and event.job != self._job:
                 return  # another one, stopped while it waited for its turn
+            case LayerStarted(_, _, number, count):
+                self._title.setText(f"{what}, layer {number} of {count}")
+                self._show_step("Getting ready")
             case StageStarted(_, stage):
                 self._show_step(TITLES[stage])
             case StageProgress(_, stage, fraction):

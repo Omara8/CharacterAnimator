@@ -5,7 +5,8 @@ import logging
 import socket
 import sys
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import closing
 from dataclasses import asdict, dataclass, field
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -19,6 +20,7 @@ from characteranimator.service.client import (
     JPEG,
     PORT,
     RGBA,
+    VOICE_PAGE,
     WIDTH_HEADER,
     LiveChoices,
     LiveState,
@@ -42,11 +44,13 @@ class Controls(Protocol):
     def set_mood(self, mood: str) -> None: ...
     def use_character(self, character_id: str) -> None: ...
     def listen(self, to: str, name: str | None) -> None: ...
+    def use_preset(self, preset_id: str) -> None: ...
+    def mute(self, muted: bool) -> None: ...
+    def voice(self) -> Iterator[bytes]: ...
     def watch(self, to: str, name: str | None) -> None: ...
     def follow_face(self, mirror: bool, strength: float) -> None: ...
     def look_straight(self) -> None: ...
     def change_view(self, /, **changes: object) -> None: ...
-    def match_camera(self) -> None: ...
     def camera_picture(self) -> bytes | None: ...
     def preview(self) -> Pixels | None: ...
     def set_ground(self, name: str) -> None: ...
@@ -106,6 +110,7 @@ class _Reply:
     kind: str = ""  # of the body, as HTTP calls it
     body: bytes = b""
     headers: dict[str, str] = field(default_factory=dict)
+    stream: Iterator[bytes] | None = None  # comes instead of the body, for as long as it lasts
 
 
 NO_PICTURE = _Reply(HTTPStatus.NO_CONTENT)
@@ -126,11 +131,22 @@ def _pixels_reply(picture: Pixels | None) -> _Reply:
     return _Reply(HTTPStatus.OK, RGBA, picture.data, size)
 
 
+def _voice_page() -> _Reply:
+    return _Reply(HTTPStatus.OK, "text/html; charset=utf-8", VOICE_PAGE.read_bytes(), FRESH)
+
+
+VOICE = "/voice"
+# Without the second, a browser would hold back the start of the sound to guess its kind.
+FRESH = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
 QUESTIONS: dict[str, Callable[[Controls], _Reply]] = {
     "/state": lambda controls: json_reply(asdict(controls.state())),
     "/choices": lambda controls: json_reply(asdict(controls.choices())),
     "/picture": lambda controls: _jpeg_reply(controls.camera_picture()),
     "/preview": lambda controls: _pixels_reply(controls.preview()),
+    VOICE: lambda _controls: _voice_page(),
+    "/voice/sound": lambda controls: _Reply(
+        HTTPStatus.OK, "application/octet-stream", headers=FRESH, stream=controls.voice()
+    ),
 }
 WISHES: dict[str, Callable[[Controls, Wish], None]] = {
     "/move": lambda controls, wish: controls.play(wish.text("name")),
@@ -138,16 +154,18 @@ WISHES: dict[str, Callable[[Controls, Wish], None]] = {
     "/character": lambda controls, wish: controls.use_character(wish.text("id")),
     "/ground": lambda controls, wish: controls.set_ground(wish.text("name")),
     "/listen": lambda controls, wish: controls.listen(wish.text("to"), wish.text_or_none("name")),
+    "/preset": lambda controls, wish: controls.use_preset(wish.text("id")),
+    "/mute": lambda controls, wish: controls.mute(wish.yes_or_no("muted")),
     "/watch": lambda controls, wish: controls.watch(wish.text("to"), wish.text_or_none("name")),
     "/follow": lambda controls, wish: controls.follow_face(
         wish.yes_or_no("mirror"), wish.number("strength")
     ),
     "/straight": lambda controls, _wish: controls.look_straight(),
     "/view": lambda controls, wish: controls.change_view(**wish.everything),
-    "/match": lambda controls, _wish: controls.match_camera(),
     "/show": lambda controls, wish: controls.show(wish.yes_or_no("shown")),
 }
 QUIT = "/quit"
+OWN_PAGES = ("none", "same-origin")  # how a browser marks what no other web page asked for
 
 
 class Door:
@@ -197,6 +215,7 @@ class _Caller(BaseHTTPRequestHandler):
 
     server: _Server
     timeout = SILENCE_S
+    disable_nagle_algorithm = True  # small pieces of sound leave at once
 
     def do_GET(self) -> None:
         self._answer_with(self._question)
@@ -241,10 +260,15 @@ class _Caller(BaseHTTPRequestHandler):
                 self.server.controls.quit()  # after the answer, which nobody could give later
 
     def _refuse_web_pages(self) -> None:
-        """A page names itself as Origin; one that poses as this PC still asks for its own Host."""
+        """A page names itself as Origin, or its browser marks what it asks for; one that poses as
+        this PC still asks for its own Host. Any page may open the one with the voice, because only
+        that page itself can read what is in it."""
         hosts = self.headers.get_all("Host", [])
         names = [host.lower().partition(":")[0] for host in hosts]
-        if "Origin" in self.headers or len(names) != 1 or names[0] not in OWN_NAMES:
+        is_foreign = self.path != VOICE and (
+            self.headers.get("Sec-Fetch-Site", OWN_PAGES[0]) not in OWN_PAGES
+        )
+        if "Origin" in self.headers or is_foreign or len(names) != 1 or names[0] not in OWN_NAMES:
             raise Refused(
                 HTTPStatus.FORBIDDEN,
                 "Only programs on this PC may control the live character",
@@ -285,11 +309,16 @@ class _Caller(BaseHTTPRequestHandler):
         self.send_response(reply.status)
         if reply.kind:
             self.send_header("Content-Type", reply.kind)
+        if reply.kind and reply.stream is None:
             self.send_header("Content-Length", str(len(reply.body)))
         for name, value in reply.headers.items():
             self.send_header(name, value)
         self.end_headers()
         self.wfile.write(reply.body)
+        if reply.stream is not None:
+            with closing(reply.stream) as pieces:
+                for piece in pieces:
+                    self.wfile.write(piece)  # fails once the listener has left
 
     def send_error(self, code: int, message: str | None = None, explain: str | None = None) -> None:
         """What Python itself refuses gets an answer in the same shape."""

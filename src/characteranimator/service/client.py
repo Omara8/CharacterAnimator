@@ -8,13 +8,16 @@ from collections.abc import Callable
 from contextlib import suppress
 from dataclasses import dataclass, field
 from email.message import Message
+from pathlib import Path
 from typing import Literal
 
 from characteranimator.app.errors import AppError
 from characteranimator.service.starting import start_live
+from characteranimator.sound.effects import NORMAL
 
 SENDER = "CharacterAnimator Live"  # the name under which other programs find its picture
 HOST, PORT = "127.0.0.1", 39170
+VOICE_PAGE = Path(__file__).with_name("voice.html")  # a browser source opens it to get the voice
 # Windows tries a shut port again and again for two seconds; an open one answers at once.
 CONNECT_S = 0.3
 ANSWER_S = 30  # a character that is being loaded holds up most answers
@@ -51,6 +54,10 @@ class LiveState:
     watching: Watching = Watching()
     sees_face: bool = False
     view: dict[str, object] = field(default_factory=dict)  # the `live_view:` settings in use
+    preset: str = NORMAL  # the id of the voice preset in use
+    muted: bool = False
+    sends_sound: bool = False  # another program receives the voice now
+    level: float = 0.0  # how loud the voice is now, 0 to 1
 
 
 @dataclass(frozen=True)
@@ -147,6 +154,14 @@ class LiveClient:
         """`name` is a microphone, or the full path of a recording."""
         self._ask("POST", "/listen", to=to, name=name)
 
+    def use_preset(self, preset_id: str) -> None:
+        """Changes how the voice sounds from now on. `NORMAL` leaves it as it is."""
+        self._ask("POST", "/preset", id=preset_id)
+
+    def mute(self, muted: bool) -> None:
+        """While muted no sound goes out, and the character is quiet."""
+        self._ask("POST", "/mute", muted=muted)
+
     def watch(self, to: str, name: str | None = None) -> None:
         """`name` is a webcam (None: the first one), or "front" or "back" for a phone."""
         self._ask("POST", "/watch", to=to, name=name)
@@ -161,10 +176,6 @@ class LiveClient:
     def change_view(self, **changes: object) -> None:
         """Only the named ones of the `live_view:` settings change. The camera glides there."""
         self._ask("POST", "/view", **changes)
-
-    def match_camera(self) -> None:
-        """Shows the character from the angle at which the camera sees the user."""
-        self._ask("POST", "/match")
 
     def camera_picture(self) -> bytes | None:
         """A small JPEG of what the camera sees, or None while there is none."""

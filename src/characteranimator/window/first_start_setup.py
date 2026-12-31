@@ -11,6 +11,7 @@ from characteranimator.app.errors import AppError
 from characteranimator.app.settings_store import SettingsStore
 from characteranimator.config import videos_dir
 from characteranimator.window.background import Background
+from characteranimator.window.character_adding import choose_character
 from characteranimator.window.file_drop import FileDrop
 from characteranimator.window.first_start_page import step_page
 from characteranimator.window.guide_dialog import show_character_guide
@@ -142,11 +143,8 @@ class SetupStep(QWidget):
         self._space.setText(free)
 
     def _browse_character(self) -> None:
-        chosen, _ = QFileDialog.getOpenFileName(
-            self, "Choose a 3D character", filter="3D characters (*.glb)"
-        )
-        if chosen:
-            self._add_character(Path(chosen))
+        if chosen := choose_character(self):
+            self._add_character(chosen)
 
     def _add_character(self, file: Path) -> None:
         self._message.show_words(f"Checking {file.name}…", Tone.ACTIVE)

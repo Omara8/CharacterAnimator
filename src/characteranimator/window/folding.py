@@ -98,5 +98,12 @@ class Notice(Fold):
         self._banner.show_words(words, tone)
         self.set_open(True)
 
+    def say_if_any(self, words: str, tone: Tone) -> None:
+        """Leaves when there are no words."""
+        if words:
+            self.say(words, tone)
+        else:
+            self.leave()
+
     def leave(self) -> None:
         self.set_open(False)

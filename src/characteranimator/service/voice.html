@@ -1,0 +1,132 @@
+<!doctype html>
+<!-- The voice of the live character, for a browser source in Streamlabs or OBS.
+     Opened as a file it waits for the live service, then goes to the same page there and plays. -->
+<html lang="en">
+<meta charset="utf-8">
+<title>CharacterAnimator Live voice</title>
+<body>
+<script id="player" type="text/plain">
+const LONGEST = 48000;       // samples it can keep
+const WANTED = 2880;         // samples kept ready, so that uneven arrival is not heard
+const TOO_MANY = 12000;      // after a hold-up it skips ahead rather than staying late
+const FASTEST = 0.005;       // how far the speed may change to keep to WANTED
+const SLOWLY = 0.01;         // how quickly it notices that more or fewer are waiting
+const FADE = 0.02;           // for each sample, so that a gap does not click
+
+class Player extends AudioWorkletProcessor {
+  constructor() {
+    super();
+    this.kept = new Float32Array(LONGEST);
+    this.written = 0;
+    this.place = 0;          // of the next sample to play, between two that were written
+    this.usual = WANTED;     // how many are waiting, on average
+    this.isPlaying = false;
+    this.loudness = 0;
+    this.last = 0;
+    this.port.onmessage = (message) => this.take(message.data);
+  }
+
+  take(samples) {
+    for (const sample of samples) this.kept[this.written++ % LONGEST] = sample;
+    if (this.written - this.place > TOO_MANY) this.place = this.written - WANTED;
+  }
+
+  process(_inputs, outputs) {
+    const waiting = this.written - this.place;
+    if (!this.isPlaying && waiting >= WANTED) {
+      this.isPlaying = true;
+      this.usual = waiting;
+    }
+    this.usual += (waiting - this.usual) * SLOWLY;
+    const off = Math.max(-1, Math.min(1, (this.usual - WANTED) / WANTED));
+    const out = outputs[0][0];
+    for (let i = 0; i < out.length; i++) {
+      if (this.written - this.place < 3) this.isPlaying = false;
+      if (this.isPlaying) {
+        this.last = this.between(this.place);
+        this.place += 1 + off * FASTEST;
+      }
+      this.loudness += ((this.isPlaying ? 1 : 0) - this.loudness) * FADE;
+      out[i] = this.last * this.loudness;
+    }
+    return true;
+  }
+
+  // A smooth curve through the four samples around a place.
+  between(place) {
+    const at = Math.floor(place), t = place - at;
+    const kept = this.kept;
+    const a = kept[(at + LONGEST - 1) % LONGEST], b = kept[at % LONGEST];
+    const c = kept[(at + 1) % LONGEST], d = kept[(at + 2) % LONGEST];
+    return b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
+  }
+}
+registerProcessor("player", Player);
+</script>
+<script>
+const SERVICE = "http://127.0.0.1:39170/voice";
+const RATE = 48000;
+const AGAIN_MS = 1000;
+const SAMPLE_BYTES = 4;
+
+const pause = () => new Promise((done) => setTimeout(done, AGAIN_MS));
+
+// A frame that finds the service says so. One that does not is simply loaded again.
+async function waitForService() {
+  const frame = document.body.appendChild(document.createElement("iframe"));
+  frame.hidden = true;
+  let isThere = false;
+  addEventListener("message", (message) => {
+    if (message.source === frame.contentWindow && message.origin === new URL(SERVICE).origin) {
+      isThere = true;
+      location.replace(SERVICE);
+    }
+  });
+  while (!isThere) {
+    frame.src = SERVICE;
+    await pause();
+  }
+}
+
+async function openPlayer() {
+  const context = new AudioContext({ sampleRate: RATE, latencyHint: "interactive" });
+  addEventListener("click", () => context.resume());  // an ordinary browser waits for one
+  const code = new Blob([document.getElementById("player").textContent], { type: "text/javascript" });
+  await context.audioWorklet.addModule(URL.createObjectURL(code));
+  const player = new AudioWorkletNode(context, "player", { numberOfInputs: 0, outputChannelCount: [1] });
+  player.connect(context.destination);
+  return player;
+}
+
+async function passOn(player) {
+  const answer = await fetch("/voice/sound", { cache: "no-store" });
+  if (!answer.ok) throw new Error(answer.statusText);
+  const reader = answer.body.getReader();
+  let rest = new Uint8Array(0);
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return;
+    const bytes = new Uint8Array(rest.length + value.length);
+    bytes.set(rest);
+    bytes.set(value, rest.length);
+    const whole = bytes.length - bytes.length % SAMPLE_BYTES;  // a sample may arrive in two parts
+    player.port.postMessage(new Float32Array(bytes.buffer.slice(0, whole)));
+    rest = bytes.slice(whole);
+  }
+}
+
+async function play() {
+  const player = await openPlayer();
+  for (;;) {
+    await passOn(player).catch(() => {});  // the service ended; it may come back
+    await pause();
+  }
+}
+
+const isAtService = ["127.0.0.1", "localhost"].includes(location.hostname);
+if (!isAtService) waitForService();
+else if (window !== top) parent.postMessage("here", "*");
+else play();
+</script>
+</body>
+</html>

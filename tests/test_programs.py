@@ -13,6 +13,7 @@ import pytest
 from characteranimator.app.errors import AppError
 from characteranimator.core.processes import NO_WINDOW
 from characteranimator.programs import program_path, start
+from characteranimator.version import app_version
 
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="a Windows program")
 
@@ -132,7 +133,7 @@ def test_windows_shows_our_name_and_icon(program):
     asked = "$words = (Get-Item -LiteralPath $env:PROGRAM).VersionInfo; "
     asked += "$words.FileDescription, $words.ProductName, $words.FileVersion"
     shown = run("powershell.exe", "-NoProfile", "-Command", asked, PROGRAM=str(program))
-    assert shown.stdout.split() == ["CharacterAnimator", "CharacterAnimator", "1.2.3"]
+    assert shown.stdout.split() == ["CharacterAnimator", "CharacterAnimator", app_version()]
     inside, icon = program.read_bytes(), ICON.read_bytes()
     for number in range(struct.unpack_from("<H", icon, 4)[0]):
         size, place = struct.unpack_from("<2I", icon, 14 + 16 * number)
@@ -154,7 +155,7 @@ def test_an_old_one_is_replaced_but_never_while_it_runs(environment, program):
         refused = make(environment)
         running.stdin.close()
     assert refused.returncode == 1
-    assert "Nothing was replaced. Close both" in refused.stderr
+    assert "Nothing was replaced. Close the app" in refused.stderr
     assert {file: file.stat().st_mtime_ns for file in program.parent.iterdir()} == before
     assert not (environment / "program-being-made").exists()
 

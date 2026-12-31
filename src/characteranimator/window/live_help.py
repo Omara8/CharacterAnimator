@@ -2,33 +2,35 @@
 
 import json
 import sys
+from collections.abc import Sequence
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QGuiApplication
-from PySide6.QtWidgets import QHBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 
 from characteranimator.programs.program import program_place
-from characteranimator.service.client import HOST, PORT
+from characteranimator.service.client import HOST, PORT, VOICE_PAGE
 from characteranimator.service.together import Together
 from characteranimator.window.icons import Drawing
+from characteranimator.window.live_stream_steps import (
+    NOT_TWICE,
+    PICTURE_NOTE,
+    PICTURE_STEPS,
+    SOUND_NOTE,
+    SOUND_STEPS,
+)
 from characteranimator.window.live_together import TogetherSwitch
-from characteranimator.window.material.buttons import IconButton
+from characteranimator.window.material.buttons import IconButton, Look
 from characteranimator.window.material.card import Card
 from characteranimator.window.material.scroll import ScrollArea
 from characteranimator.window.material.snackbar import Snackbar
 from characteranimator.window.settings_parts import card
-from characteranimator.window.widgets import column, row, text
+from characteranimator.window.widgets import button, column, row, text
 
 ADDRESS = f"http://{HOST}:{PORT}"
-STREAM_STEPS = (
-    "Press Start above, with no background chosen.",
-    "In your scene, add a source of the kind Spout2 Capture.",
-    "As the sender, choose “CharacterAnimator Live”.",
-    "Set the composite mode to “Premultiplied Alpha”.",
-)
-OBS_STUDIO = "Streamlabs Desktop has this kind of source. OBS Studio needs the free Spout2 plugin."
 START, WAVE = "live", "live move wave"
 WATCH = "live watch webcam"
+PRESET, MUTE = "live preset robot", "live mute"
 
 
 def wave_by_address(system: str = sys.platform) -> str:
@@ -42,16 +44,33 @@ def wave_by_address(system: str = sys.platform) -> str:
 
 def stream_card(together: Together) -> Card:
     """How to add the character to a scene once, and the switch that starts it from then on."""
-    steps = column(gap=12)
-    for number, words in enumerate(STREAM_STEPS, start=1):
-        steps.addLayout(_beside(text(str(number), "name"), text(words, wrap=True)))
     return card(
-        "Show it in Streamlabs or OBS",
-        "Only once. It gets the picture directly, 1920 by 1080 and see-through. No window opens.",
-        steps,
-        text(OBS_STUDIO, "muted", wrap=True),
+        "Add it to Streamlabs or OBS",
+        "Only once. The picture and the voice are two separate sources. No window opens.",
+        text("The picture, 1920 by 1080 and see-through", "name", wrap=True),
+        _steps(PICTURE_STEPS),
+        text(PICTURE_NOTE, "muted", wrap=True),
+        text("The voice", "name"),
+        _steps(SOUND_STEPS),
+        VoiceFile(),
+        text(f"{SOUND_NOTE} {NOT_TWICE}", "muted", wrap=True),
         TogetherSwitch(together),
     )
+
+
+class VoiceFile(QWidget):
+    """Copies the place of the file that a browser source opens to get the voice."""
+
+    def __init__(self):
+        super().__init__()
+        self._copy = button(
+            "Copy the place of the file", self._copy_place, Look.TONAL, Drawing.COPY
+        )
+        self.setLayout(row(self._copy, None))
+
+    def _copy_place(self) -> None:
+        QGuiApplication.clipboard().setText(str(VOICE_PAGE))
+        self._copy.setText("Copied")
 
 
 class StreamHelp(ScrollArea):
@@ -71,7 +90,9 @@ class OutsideHelp(ScrollArea):
                     "not have to be open, and this screen shows what they changed.",
                     self._command("Start it", START),
                     self._command("Let it wave", WAVE),
-                    self._command("Let it copy your face", WATCH),
+                    self._command("Let it copy you", WATCH),
+                    self._command("Change your voice", PRESET),
+                    self._command("Mute it", MUTE),
                     text("Copy gives the line with the full place of the program.", "muted"),
                 ),
                 self._address_card(),
@@ -112,6 +133,13 @@ class OutsideHelp(ScrollArea):
     def _copy(self, words: str) -> None:
         QGuiApplication.clipboard().setText(words)
         self._snackbar.say("Copied")
+
+
+def _steps(steps: Sequence[str]) -> QVBoxLayout:
+    result = column(gap=12)
+    for number, words in enumerate(steps, start=1):
+        result.addLayout(_beside(text(str(number), "name"), text(words, wrap=True)))
+    return result
 
 
 def _beside(number: QWidget, words: QWidget) -> QHBoxLayout:

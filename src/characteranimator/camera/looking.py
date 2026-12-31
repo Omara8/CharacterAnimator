@@ -1,4 +1,4 @@
-"""The process that watches the camera: pictures in, messages about the face out."""
+"""The process that watches the camera: pictures in, messages about the person out."""
 
 import ctypes
 import os
@@ -6,19 +6,26 @@ import socket
 import sys
 import threading
 import time
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from ctypes import wintypes
 
+import numpy as np
+
 from characteranimator.app.errors import AppError
+from characteranimator.camera.body_tracker import BodyTracker
 from characteranimator.camera.line import (
     HOST,
     KEY,
     PROBLEM,
     Line,
     Orders,
+    body_message,
     picture_message,
     seen_message,
 )
-from characteranimator.camera.pictures import Pictures
+from characteranimator.camera.pictures import Pictures, Shot, turned
+from characteranimator.camera.seen import BodySeen
 from characteranimator.camera.tracker import Tracker, Upright
 
 ANSWERS_WITHIN_S = 10
@@ -54,19 +61,28 @@ def look(port: int, key: str) -> None:
 def _follow_orders(line: Line, orders: Orders) -> None:
     try:
         tracker = Tracker(orders.helper, orders.model)
+        bodies = BodyTracker(orders.body_model, orders.hand_model)
     except Exception as error:
         fix = "Get it again in Settings, under Models"
-        line.send({PROBLEM: f"Face tracking does not start: {error}. {fix}"})
+        line.send({PROBLEM: f"Camera tracking does not start: {error}. {fix}"})
         threading.Event().wait()  # trying again would change nothing
         return
-    Looker(line, orders, Upright(tracker.find)).run()
+    Looker(line, orders, Upright(tracker.find), bodies.find).run()
 
 
 class Looker:
     """Keeps a camera open. A webcam that is lost is opened again."""
 
-    def __init__(self, line: Line, orders: Orders, upright: Upright):
+    def __init__(
+        self,
+        line: Line,
+        orders: Orders,
+        upright: Upright,
+        find_body: Callable[[np.ndarray, float], BodySeen | None],
+    ):
         self._line, self._orders, self._upright = line, orders, upright
+        self._find_body = find_body
+        self._beside = ThreadPoolExecutor(1)
         self._told: str | None = None
         self._next_small = 0.0
 
@@ -106,15 +122,22 @@ class Looker:
                 continue
             had_pictures, last = True, now
             self._tell("")
-            face = self._upright.look(shot.pixels, shot.at)
-            if face:
-                self._line.send(seen_message(face))
+            self._look_at(shot)
             if now >= self._next_small:
                 self._next_small = now + BETWEEN_SMALL_PICTURES_S
                 small = pictures.small_jpeg(shot, self._upright.quarters)
                 self._line.send(picture_message(small))
             least = BETWEEN_SEARCHES_S if self._upright.is_searching else BETWEEN_PICTURES_S
             time.sleep(max(0.0, now + least - time.monotonic()))
+
+    def _look_at(self, shot: Shot) -> None:
+        """Finds the face and the body at the same time, to be done before the next picture."""
+        upright = turned(shot.pixels, self._upright.quarters)
+        finding = self._beside.submit(self._find_body, upright, shot.at)
+        if face := self._upright.look(shot.pixels, shot.at):
+            self._line.send(seen_message(face))
+        if body := finding.result():
+            self._line.send(body_message(body))
 
     def _tell(self, problem: str) -> None:
         if problem != self._told:

@@ -89,11 +89,21 @@ FFMPEG_LINUX = (
 )
 FFMPEG_MAC = ("eugeneware/ffmpeg-static", "b6.1.1")
 RHUBARB = ("DanielSWolf/rhubarb-lip-sync", "v1.14.0", "Rhubarb-Lip-Sync-1.14.0")
-FACE_MODEL = (
-    "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/"
-    "face_landmarker.task",
-    # Google publishes no SHA-256 for it.
-    "64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff",
+PERSON_MODELS = "https://storage.googleapis.com/mediapipe-models/"
+# For the face, the body and the hands. Google publishes no SHA-256 for them.
+CAMERA_MODELS = (
+    (
+        f"{PERSON_MODELS}face_landmarker/face_landmarker/float16/1/face_landmarker.task",
+        "64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff",
+    ),
+    (
+        f"{PERSON_MODELS}pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",
+        "59929e1d1ee95287735ddd833b19cf4ac46d29bc7afddbbf6753c459690d574a",
+    ),
+    (
+        f"{PERSON_MODELS}hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
+        "fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1",
+    ),
 )
 SCRCPY = ("Genymobile/scrcpy", "v5.2", "scrcpy-server-v5.2")
 ADB = "https://dl.google.com/android/repository/platform-tools_r37.0.3-win.zip"
@@ -500,16 +510,19 @@ def rhubarb() -> dict:
     }
 
 
-def mediapipe_face() -> dict:
-    url, sha256 = FACE_MODEL
+def camera_model(url: str, sha256: str) -> dict:
     size, name = size_of(url), url.rsplit("/", 1)[1]
     model = {"kind": "file", "name": name, "url": url, "size": size, "sha256": sha256}
+    return {**model, "disk": on_disk(size), "markers": [name]}
+
+
+def mediapipe_face() -> dict:
     needed = in_parallel(lambda r: package_pieces(r, (WINDOWS,)), FACE_PACKAGES)
     extras = in_parallel(lambda r: package_pieces(r, (WINDOWS,)), FACE_EXTRAS)
     return {
         "systems": [WINDOWS],
         "pieces": [
-            {**model, "disk": on_disk(size), "markers": [name]},
+            *(camera_model(*each) for each in CAMERA_MODELS),
             *needed,
             *({**piece, "optional": True} for piece in extras),
         ],

@@ -8,7 +8,6 @@ that works.
 import shutil
 import subprocess
 import sys
-from importlib.metadata import version
 from pathlib import Path
 
 from characteranimator.app.errors import AppError
@@ -18,6 +17,7 @@ from characteranimator.programs.program import FILE_NAME, NAME, program_folder
 from characteranimator.programs.stamp import stamp
 from characteranimator.programs.start_file import write_start_file
 from characteranimator.programs.version_words import version_block
+from characteranimator.version import app_version
 
 ICON = Path(__file__).resolve().parents[3] / "installer" / "characteranimator.ico"
 STARTER = "pythonw.exe"
@@ -69,24 +69,25 @@ def _assert_closed(folder: Path) -> None:
             file.open("r+b").close()
         except PermissionError as error:
             raise AppError(
-                "CharacterAnimator is open, or its live character is. Nothing was replaced.",
-                "Close both, then run this again",
+                "CharacterAnimator is open, its live character is, or its hotkeys are on. "
+                "Nothing was replaced.",
+                "Close the app and the character, turn the hotkeys off, then run this again",
             ) from error
 
 
 def _fill(folder: Path, python: Path) -> None:
     needed = [file for pattern in NEEDED_DLLS for file in python.glob(pattern)]
     program = folder / FILE_NAME
-    app_version = version("characteranimator")
+    version = app_version()
     words = {
         "CompanyName": NAME,
         "FileDescription": NAME,
-        "FileVersion": app_version,
+        "FileVersion": version,
         "InternalName": NAME,
         "LegalCopyright": f"Contains Python, see {LICENCE}",
         "OriginalFilename": FILE_NAME,
         "ProductName": NAME,
-        "ProductVersion": app_version,
+        "ProductVersion": version,
     }
     try:
         for file in needed:
@@ -95,7 +96,7 @@ def _fill(folder: Path, python: Path) -> None:
         licence = (python / LICENCE).read_text(encoding="utf-8")
         notice = NOTICE.format(version=sys.version.split()[0])
         (folder / LICENCE).write_text(notice + licence, encoding="utf-8")
-        stamp(program, ICON, version_block(app_version, words))
+        stamp(program, ICON, version_block(version, words))
     except OSError as error:
         raise AppError(
             f"{FILE_NAME} could not be made: {error}",

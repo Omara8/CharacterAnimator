@@ -31,17 +31,20 @@ from characteranimator.app.job_events import (
     StageProgress,
     StageStarted,
 )
+from characteranimator.app.line_voices import SPEAKING_STEP
 from characteranimator.app.settings_store import SettingsStore
 from characteranimator.app.stage_status import StageState, StageStatus
 from characteranimator.app.video_choices import VideoChoices
 from characteranimator.app.video_needs import Need, Step, VideoNeeds
 from characteranimator.app.videos import VideoLibrary
 from characteranimator.app.voice_keeping import UsualVoice, VideoVoice
+from characteranimator.app.voice_presets import PresetLibrary
 from characteranimator.config import CameraPlace
 from characteranimator.core.manifest import load_manifest
 from characteranimator.performance.tags import OWN_GROUP, camera_tags, own_tags
 from characteranimator.pipeline import MANIFESTS
 from characteranimator.window import script_tab
+from characteranimator.window.camera_bar import CameraBar
 from characteranimator.window.character_tab import CharacterTab
 from characteranimator.window.corner_picker import PLACES
 from characteranimator.window.job_bar import JobEvents
@@ -56,6 +59,7 @@ from characteranimator.window.settings_parts import SettingsSaver
 from characteranimator.window.steps import DRAWINGS, STEPS
 from characteranimator.window.style_tab import StyleTab
 from characteranimator.window.tag_card import TagCard
+from characteranimator.window.voice_preset_card import VoicePresetCard
 from characteranimator.window.voice_tab import VoiceTab
 from fake_ai_folder import install_engine, install_model
 from fake_downloads import FakeDownloads
@@ -140,8 +144,7 @@ def test_words_heard_in_a_recording_never_replace_a_script(world, tmp_path, monk
     tab.open_video("clip")
     tab._editor.insertPlainText("My own words.")
     wait_until_saved(world, "My own words.")
-    sound = tmp_path / "me.wav"
-    sound.write_bytes(b"RIFF")
+    sound = record(tmp_path / "me.wav", 1)
     folder = world.videos.set_recording("clip", sound).parent
     (folder / "transcript.txt").write_text("Something else.\n", encoding="utf-8")
     tab.refresh()
@@ -206,8 +209,7 @@ def test_an_unknown_tag_is_pointed_out_with_its_line(world):
 @pytest.fixture
 def heard(world, tmp_path):
     """The words of `clip`, heard in its recording; the second one is unsure."""
-    sound = tmp_path / "me.wav"
-    sound.write_bytes(b"RIFF")
+    sound = record(tmp_path / "me.wav", 1)
     folder = world.videos.set_recording("clip", sound).parent
     (folder / "transcript.txt").write_text("Respect your patients.\n", encoding="utf-8")
     rows = [("Respect", 0.9), ("your", 0.9), ("patients.", 0.3)]
@@ -368,9 +370,9 @@ def test_choosing_a_background_never_shakes_the_page(world, style, monkeypatch):
 
 def test_a_ready_camera_is_one_press_away(world, style):
     bar = style._look._view._cameras
-    bar._ready._segments["right"].click()
+    bar._places.chips["right"].click()
     assert world.choices.settings("clip").performance.camera_angle == -35
-    assert bar._ready._segments["right"].isChecked()
+    assert bar._places.chips["right"].isChecked()
     assert "[camera right]" in bar._how_to.text()
 
 
@@ -379,9 +381,11 @@ def test_a_saved_camera_becomes_a_tag_with_its_own_picture(world, style, monkeyp
     style.open_video("clip")
     bar = style._look._view._cameras
     monkeypatch.setattr(dialogs, "ask_text", lambda *_words: "My  Desk")
-    bar._save()
+    bar._save_chip.click()
     cameras = CameraLibrary(world.settings)
     assert cameras.saved["my desk"].camera_angle == 50
+    assert list(bar._places.chips) == ["center", "left", "right", "my desk"]
+    assert bar._places.chips["my desk"].isChecked() and not bar._save_chip.isEnabled()
     tab = ScriptTab(world.videos, lambda _video: camera_tags(cameras.all))
     tab.open_video("clip")
     cards = {card.tag.name: card for card in tab._tags._shelves["move"]._more[0].shown}
@@ -390,9 +394,25 @@ def test_a_saved_camera_becomes_a_tag_with_its_own_picture(world, style, monkeyp
     assert tab._editor.toPlainText() == "[camera my desk] "
     assert tab._note.isHidden()
     monkeypatch.setattr(dialogs, "ask", lambda *_words, **_options: True)
-    bar._remove("my desk")
+    bar._places.chips["my desk"].cross.click()
+    assert "my desk" not in bar._places.chips
+    assert bar._save_chip.isEnabled()
     tab._offer_extra_tags()
     assert "[camera my desk]" in tab._note.words
+
+
+def test_camera_chips_go_on_in_the_next_line_and_never_overlap(world):
+    cameras = CameraLibrary(world.settings)
+    for number in range(5):
+        cameras.save(f"place {number}", CameraPlace(camera_angle=number + 1))
+    bar = CameraBar(cameras)
+    bar.resize(300, bar.heightForWidth(300))
+    bar.show()
+    places = [chip.geometry() for chip in (*bar._places.chips.values(), bar._save_chip)]
+    assert max(place.right() for place in places) < 300 and places[-1].top() > places[0].top()
+    assert not any(a.intersects(b) for a in places for b in places if a is not b)
+    assert bar._places.height() > places[-1].bottom()
+    bar.close()
 
 
 @pytest.mark.parametrize("name", ["left", "a.b", "", "x" * 25])
@@ -469,7 +489,8 @@ class FakeVoiceSettings(QWidget):
 def voice(world, tmp_path):
     keeper = VideoVoice(world.choices, UsualVoice(world.settings))
     samples = tmp_path / "voices"
-    tab = VoiceTab(world.videos, world.needs, keeper, FakeVoiceSettings(), samples)
+    preset = VoicePresetCard(world.choices, PresetLibrary(world.settings))
+    tab = VoiceTab(world.videos, world.needs, keeper, FakeVoiceSettings(), samples, preset)
     tab.open_video("clip")
     return tab
 
@@ -517,6 +538,25 @@ def test_a_short_recording_can_become_the_voice_of_a_long_script(world, voice, t
     assert Path(sample) == tmp_path / "voices" / "clip.wav" and Path(sample).is_file()
     assert world.settings.effective().voice.sample == sample  # the first voice is the usual one
     assert voice.source == "script"
+
+
+def test_the_voice_preset_belongs_to_one_video(world, voice):
+    assert voice._sound.isHidden()
+    voice._sources.picked.emit("script")
+    assert not voice._sound.isHidden()
+    voice._preset._list.picked.emit("giant")
+    assert world.choices.settings("clip").sound.preset == "giant"
+    assert world.settings.effective().sound.preset is None
+    voice._preset._list.picked.emit("normal")
+    assert world.choices.settings("clip").sound.preset is None
+
+
+def test_a_removed_voice_preset_is_told_until_another_is_picked(world, voice):
+    world.choices.change("clip", "sound.preset", "own 9")
+    voice.open_video("clip")
+    assert "no longer there" in voice._preset._message.words
+    voice._preset._list.picked.emit("robot")
+    assert voice._preset._message.isHidden()
 
 
 def test_a_voice_chosen_in_a_video_leaves_the_usual_one_alone(world):
@@ -643,4 +683,4 @@ def test_the_finished_video_can_be_played(make, world):
 
 def test_every_real_step_has_a_name_and_a_drawing():
     names = {stage.name for file in MANIFESTS.values() for stage in load_manifest(file).stages}
-    assert names == set(STEPS) == set(DRAWINGS)
+    assert names | {SPEAKING_STEP} == set(STEPS) == set(DRAWINGS)

@@ -15,6 +15,7 @@ OUTPUTS = {
     "timing_analyzer": ["words.json", "mouth_cues.json"],
     "animation_director": ["curves.npz", "director_report.json"],
     "puppet_renderer": ["avatar.mov"],
+    "finished_sound": ["sound.wav"],
     "exporter": [],
 }
 

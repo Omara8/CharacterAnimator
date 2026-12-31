@@ -19,17 +19,23 @@ from PySide6.QtMultimedia import (
 )
 
 from characteranimator.app.errors import AppError
+from characteranimator.service.voice_out import RATE
 
 LISTEN_EVERY = 10  # milliseconds
 SAMPLE_BYTES = 2
 FULL_SCALE = 32768
+MICROPHONE_RATE = RATE
 BUFFER_S = 0.06  # sound the speakers keep ready; more would make the mouth run ahead
-MICROPHONE_RATE = 48000
 
 
 class LiveSound(QObject):
     heard = Signal(int, object)  # samples per second, and an array from -1 to 1
     ended = Signal(str)  # why, in plain words; empty when a recording is simply over
+
+    def __init__(self, parent: QObject):
+        super().__init__(parent)
+        self._is_muted = False
+        self._loudness: float | None = None  # at the end of the last piece; None before the first
 
     def start(self) -> None:
         """Raises AppError when there is nothing to hear it with."""
@@ -37,6 +43,19 @@ class LiveSound(QObject):
 
     def stop(self) -> None:
         raise NotImplementedError
+
+    def mute(self, is_muted: bool) -> None:
+        """While muted it goes on, but only silence is heard."""
+        self._is_muted = is_muted
+
+    def _tell(self, rate: int, samples: np.ndarray) -> None:
+        """Passes a piece on. Muting fades within one piece, so that it does not click."""
+        wanted = 0.0 if self._is_muted else 1.0
+        before = wanted if self._loudness is None else self._loudness
+        if before != 1 or wanted != 1:
+            samples = samples * np.linspace(before, wanted, len(samples))
+        self._loudness = wanted
+        self.heard.emit(rate, samples)
 
 
 class RecordingSound(LiveSound):
@@ -64,6 +83,7 @@ class RecordingSound(LiveSound):
             raise AppError("There are no speakers or headphones", "Connect some, then try again")
         self._sink = QAudioSink(speakers, _one_channel(self._rate), self)
         self._sink.setBufferSize(round(self._rate * BUFFER_S) * SAMPLE_BYTES)
+        self._sink.setVolume(self._volume)
         self._sink.stateChanged.connect(self._state_changed)
         self._data.open(QIODevice.OpenModeFlag.ReadOnly)
         self._passed_on = 0
@@ -79,10 +99,19 @@ class RecordingSound(LiveSound):
             self._sink = None
         self._data.close()
 
+    def mute(self, is_muted: bool) -> None:
+        super().mute(is_muted)
+        if self._sink:
+            self._sink.setVolume(self._volume)
+
+    @property
+    def _volume(self) -> float:
+        return 0.0 if self._is_muted else 1.0
+
     def _pass_on(self) -> None:
         played = self._sink.processedUSecs() * self._rate // 1_000_000
         if played > self._passed_on:
-            self.heard.emit(self._rate, self._samples[self._passed_on : played])
+            self._tell(self._rate, self._samples[self._passed_on : played])
             self._passed_on = played
 
     def _state_changed(self, state: QAudio.State) -> None:
@@ -96,7 +125,7 @@ class RecordingSound(LiveSound):
 
 
 class MicrophoneSound(LiveSound):
-    """Listens to one microphone. Nothing is kept or played back."""
+    """Listens to one microphone. Nothing is kept or played on the speakers."""
 
     def __init__(self, name: str | None, parent: QObject):
         """Without a name it is the one Windows uses."""
@@ -140,16 +169,11 @@ class MicrophoneSound(LiveSound):
     def _state_changed(self, state: QAudio.State) -> None:
         if state == QAudio.State.StoppedState:
             self.stop()
-            self.ended.emit("The microphone stopped. Connect it, then choose it again")
+            self.ended.emit("The microphone stopped. It goes on by itself once it is connected")
 
     def _pass_on(self, stream: QIODevice) -> None:
         samples = np.frombuffer(bytes(stream.readAll().data()), "<i2") / FULL_SCALE
-        self.heard.emit(MICROPHONE_RATE, samples)
-
-
-def microphones_by_id() -> dict[str, str]:
-    """Windows' own id of each microphone, with its name."""
-    return {bytes(one.id()).decode(): one.description() for one in QMediaDevices.audioInputs()}
+        self._tell(MICROPHONE_RATE, samples)
 
 
 def microphone_names() -> list[str]:

@@ -12,11 +12,11 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from characteranimator.camera.pictures import Camera
-from characteranimator.camera.seen import FaceSeen
+from characteranimator.camera.seen import BodySeen, FaceSeen
 
 HOST = "127.0.0.1"
 LONGEST_LINE = 1024 * 1024  # bytes
-KEY, SEEN, PICTURE, PROBLEM = "key", "seen", "picture", "problem"
+KEY, SEEN, BODY, PICTURE, PROBLEM = "key", "seen", "body", "picture", "problem"
 
 
 @dataclass(frozen=True)
@@ -27,6 +27,8 @@ class Orders:
     ffmpeg: Path
     helper: Path  # the folder with MediaPipe's packages
     model: Path
+    body_model: Path
+    hand_model: Path
 
     def message(self) -> dict:
         return {
@@ -34,6 +36,8 @@ class Orders:
             "ffmpeg": str(self.ffmpeg),
             "helper": str(self.helper),
             "model": str(self.model),
+            "body_model": str(self.body_model),
+            "hand_model": str(self.hand_model),
         }
 
     @classmethod
@@ -43,6 +47,8 @@ class Orders:
             Path(message["ffmpeg"]),
             Path(message["helper"]),
             Path(message["model"]),
+            Path(message["body_model"]),
+            Path(message["hand_model"]),
         )
 
 
@@ -86,6 +92,10 @@ class Line:
 
 def seen_message(seen: FaceSeen) -> dict:
     return {SEEN: asdict(seen)}
+
+
+def body_message(seen: BodySeen) -> dict:
+    return {BODY: asdict(seen)}
 
 
 def picture_message(jpeg: bytes) -> dict:

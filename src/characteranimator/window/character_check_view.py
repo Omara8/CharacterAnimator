@@ -39,7 +39,7 @@ class NewCharacter:
 class CharacterCheckView(QWidget):
     another = Signal()
     cancelled = Signal()
-    accepted = Signal(Path, str, bool)  # the file, its name, whether to use it from now on
+    accepted = Signal(Path, str)  # the file, and its name
 
     def __init__(self):
         super().__init__()
@@ -51,8 +51,7 @@ class CharacterCheckView(QWidget):
         self._title = text("", "title", wrap=True)
         self._lines = column(gap=0)
         self._another = button("Choose another file", self.another.emit)
-        self._add = button("Add only", lambda: self._accept(use=False), Look.TONAL)
-        self._add_and_use = button("Add and use", lambda: self._accept(use=True), Look.FILLED)
+        self._add = button("Add", self._accept, Look.FILLED)
         left = Card(column(self._portrait, self._name, self._file, gap=12))
         left.setFixedWidth(LEFT_WIDTH)
         middle = row(gap=16)
@@ -61,7 +60,7 @@ class CharacterCheckView(QWidget):
         layout = column(self._title, gap=16)
         layout.addLayout(middle, 1)
         cancel = button("Cancel", self.cancelled.emit, Look.TEXT)
-        layout.addLayout(row(cancel, None, self._another, self._add, self._add_and_use))
+        layout.addLayout(row(cancel, None, self._another, self._add))
         self.setLayout(layout)
 
     def show_character(self, new: NewCharacter) -> None:
@@ -83,7 +82,6 @@ class CharacterCheckView(QWidget):
             )
         self._name.setEnabled(new.usable)
         self._add.setVisible(new.usable)
-        self._add_and_use.setVisible(new.usable)
         self._another.set_look(Look.OUTLINED if new.usable else Look.FILLED)
         self._name_changed()
 
@@ -102,10 +100,9 @@ class CharacterCheckView(QWidget):
     def _name_changed(self) -> None:
         ready = self._new is not None and self._new.usable and bool(self._name.text().strip())
         self._add.setEnabled(ready)
-        self._add_and_use.setEnabled(ready)
 
-    def _accept(self, use: bool) -> None:
-        self.accepted.emit(self._new.file, self._name.text().strip(), use)
+    def _accept(self) -> None:
+        self.accepted.emit(self._new.file, self._name.text().strip())
 
 
 def _title(new: NewCharacter) -> str:

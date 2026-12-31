@@ -1,6 +1,5 @@
 """A quick 540p preview with the voice, for checking motion and sync before the full video."""
 
-import os
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -27,7 +26,7 @@ from characteranimator.puppet.curves import Curves
 from characteranimator.puppet.renderer import PuppetRenderer
 from characteranimator.puppet.rig import load_rig
 from characteranimator.stages.acting import PERFORMANCE_FILE, PLAN_FILE
-from characteranimator.stages.common import find_tool
+from characteranimator.stages.common import find_tool, replace_file
 from characteranimator.stages.figure_filming import backdrop_for
 
 PREVIEW_HEIGHT = 540
@@ -86,15 +85,6 @@ def _figure(context: StageContext, gpu: moderngl.Context, size: OutputSettings) 
 FOOTAGE = {CharacterKind.PUPPET: _puppet, CharacterKind.MODEL: _figure}
 
 
-def _replace(draft: Path, output: Path) -> None:
-    try:
-        os.replace(draft, output)
-    except PermissionError as error:
-        raise StageError(
-            f"{output.name} is open in another program", "Close it there and try again"
-        ) from error
-
-
 def _behind(settings: PerformanceSettings) -> str:
     """The colour that is seen through the pictures, for FFmpeg."""
     backdrop = backdrop_for(settings)
@@ -126,7 +116,7 @@ def render_preview(context: StageContext, settings: OutputSettings) -> Path:
                 encoder.write(frame)
                 context.check_stop()  # after a write: FFmpeg never ends when it got no picture
                 context.progress(number / footage.count)
-        _replace(draft, output)
+        replace_file(draft, output)
     finally:
         gpu.release()
         draft.unlink(missing_ok=True)

@@ -15,7 +15,7 @@ from characteranimator.figure.backdrop import Backdrop
 from characteranimator.figure.filming import FilmJob, FrameFormat, film
 from characteranimator.figure.placement import placement_for
 from characteranimator.stages.acting import PERFORMANCE_FILE, PLAN_FILE
-from characteranimator.stages.common import find_tool, run_ffmpeg
+from characteranimator.stages.common import find_tool, forget_finished_sound, run_ffmpeg
 from characteranimator.stages.exporter import Exporter
 
 
@@ -60,6 +60,7 @@ class _Filming(Stage):
             listing = pieces[0].with_name("pieces.txt")
             lines = [f"file '{piece.name}'\n" for piece in pieces]
             listing.write_text("".join(lines), encoding="utf-8")
+            forget_finished_sound(context.video_dir)
             run_ffmpeg(ffmpeg, self._finish(context, listing), "join the video")
 
         context.log(f"film: {frames} frames in all")

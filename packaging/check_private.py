@@ -34,7 +34,9 @@ PRIVATE_FOLDERS = {"puppets", "videos", "ai models"}
 PRIVATE_FILES = {"config.yaml", "rig.json"}
 OTHER_PROGRAMS = {"ffmpeg", "ffprobe", "ffplay", "rhubarb", "adb", "scrcpy-server"}
 PERSONAL_KINDS = {".glb", ".vrm", ".gguf", ".safetensors", ".wav", ".mp3", ".mp4", ".mov"}
-MODEL_FILES = {"model.bin", "face_landmarker.task"}
+MODEL_FILES = {
+    *("model.bin", "face_landmarker.task", "pose_landmarker_lite.task", "hand_landmarker.task")
+}
 PUBLIC_SAMPLES = {
     "samples/sample_boy.glb",
     "samples/sample_boy_voice.wav",

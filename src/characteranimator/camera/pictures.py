@@ -16,7 +16,7 @@ from PIL import Image
 from characteranimator.app.errors import AppError
 from characteranimator.core.processes import NO_WINDOW
 
-SIDE = 640  # pixels; every picture is made to fit in a square of this size
+SIDE = 1280  # pixels; every picture is made to fit in a square of this size
 PICTURE_BYTES = SIDE * SIDE * 3
 SMALL_SIDE = 320
 JPEG_QUALITY = 70
@@ -25,8 +25,8 @@ ENDS_WITHIN_S = 2
 
 # What to ask of a webcam, in this order: not every one can do every size.
 WEBCAM_MODES: tuple[tuple[str, ...], ...] = (
-    ("-video_size", "640x480", "-framerate", "30"),
     ("-video_size", "1280x720", "-framerate", "30"),
+    ("-video_size", "640x480", "-framerate", "30"),
     (),
 )
 PHONE_MODES: tuple[tuple[str, ...], ...] = ((),)

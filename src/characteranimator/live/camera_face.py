@@ -8,15 +8,23 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from characteranimator.camera.head import angles_from, camera_from
 from characteranimator.camera.seen import FaceSeen
 from characteranimator.live.spring import Spring
 from characteranimator.performance.face import both_sides
 
 FADE_S = 0.4
 HEAD_S, SHAPES_S, EYES_S = 0.09, 0.06, 0.035
-FINDING_STRAIGHT_S = 1.0  # the head's usual direction is the middle of what is seen this long
-FORGET_AFTER_S = 3.0  # a face that was gone for longer is a new one
-MOUTH_OPENS_S, MOUTH_YIELDS_S = 0.3, 0.05  # to the camera when the voice stops, and back to it
+FINDING_STRAIGHT_S = 1.0  # a head held still for this long is taken as looking straight ahead
+STILL = 0.12  # radians that it may move meanwhile
+TURNED_AWAY = np.radians(
+    [12, 28]
+)  # from the camera: one half of the face starts to hide, is hidden
+SETTLE_S = 6.0  # how slowly the usual look of the lids and of closed lips is found out
+SHUT = 0.42  # a blink from here on says nothing about how open the eyes usually are
+CLOSED_LIPS = ("mouthShrug", "mouthPress", "mouthRoll")  # an open mouth has none of these
+COMES_ROUND_S = 8.0  # how slowly a character filmed like the user follows a camera that is moved
+LONGEST_GAP_S = 0.5  # between two pictures; after more, nothing is known about the time between
 
 # As the camera sees them, shape -> (amount on a relaxed face, amount at which it is full).
 RANGES = {
@@ -49,16 +57,25 @@ RANGES = {
     "jawRight": (0.05, 0.50),
 }
 MOST_RELAXED = 0.65  # of the full amount: a shape can always still be seen to move
-WITH_THE_VOICE = ("mouthSmile", "mouthFrown")  # the other mouth shapes wait until it is quiet
+LOOKS_DOWN_S = 0.4  # a blink is over before this counts it as looking down
+DOWN_FROM, LIDS_FOLLOW = 0.15, 0.8  # from where on lids go down with the eyes, and how much
+LEAST_BLINK = 0.2  # from an open eye to a shut one, however far down it looks
+YIELDS = ("mouthSmile", "mouthFrown")  # these pull less at a mouth that is open
 BLINKS = both_sides("eyeBlink*")
 EYE_SHAPES = tuple(
     one for way in ("Out", "In", "Down", "Up") for one in both_sides(f"eyeLook{way}*")
 )
 EYE_REACH = np.array([0.5, 0.4])  # radians to the side and up or down at a full eyeLook shape
-HEAD_LIMITS = np.array([0.70, 0.45, 0.38])  # turn, nod, tilt
+HEAD_LIMITS = np.array([0.90, 0.60, 0.55])  # turn, nod, tilt
+FREELY = 0.7  # of a limit: up to here the head goes exactly as far as the person's
 GAZE_LIMITS = np.array([0.9, 0.6])
 
 SHAPES = tuple(one for name in RANGES for one in both_sides(name))
+
+
+PAIRS = np.array(
+    [[SHAPES.index(one) for one in both_sides(name)] for name in RANGES if name.endswith("*")]
+)  # the person's own left, then the right
 
 
 def other_side(name: str) -> str:
@@ -74,8 +91,10 @@ RELAXED, FULL = (
 )
 SWAPPED = np.array([SHAPES.index(other_side(name)) for name in SHAPES])
 IS_BLINK = np.array([name in BLINKS for name in SHAPES])
-IS_MOUTH = np.array([name.startswith(("mouth", "jaw")) for name in SHAPES])
-IS_WITH_THE_VOICE = np.array([name.startswith(WITH_THE_VOICE) for name in SHAPES])
+DOWN = both_sides("eyeLookDown*")
+IS_CLOSED_LIPS = np.array([name.startswith(CLOSED_LIPS) for name in SHAPES])
+YIELDS_TO_OPEN = np.array([name.startswith(YIELDS) for name in SHAPES])
+JAW = SHAPES.index("jawOpen")
 FACE_NAMES = tuple(name for name in SHAPES if name not in BLINKS)
 
 
@@ -103,35 +122,49 @@ class CameraFace:
         self._fps = fps
         self._signs, self._mirror, self._strength = np.ones(3), False, 1.0
         self.follow(mirror=True, strength=1.0)
-        self._relaxed = RELAXED
+        self._relaxed, self._full = RELAXED, FULL
+        self._down = np.zeros(2)  # how far each eye has looked down lately
         self._straight = np.zeros(5)  # turn, nod, tilt, eyes to the side, eyes down
-        self._samples, self._first_at = 0, 0.0
+        self._lately: list[tuple[float, np.ndarray]] = []  # when, and the angles
         self._finding, self._wants_straight = True, False
+        self._comes_round = False
         self._last: FaceSeen | None = None
         self._amounts, self._angles = RELAXED, np.zeros(5)
+        self._hidden = np.zeros(2)  # how far the camera cannot see the left and right half
         self._fade, self._gone_s = 0.0, np.inf
-        self._mouth_share = 1.0
 
     def follow(self, mirror: bool, strength: float) -> None:
         self._mirror, self._strength = mirror, strength
         # A seen tilt counts to the person's left shoulder, the body's to its right one.
         self._signs = np.array([-1.0, 1.0, 1.0] if mirror else [1.0, 1.0, -1.0])
 
+    def come_round(self, comes_round: bool) -> None:
+        """Whether straight ahead slowly becomes the way the head is held most, so that the place
+        of the camera stays right when it is moved."""
+        self._comes_round = comes_round
+
     def look_straight(self) -> None:
         """Takes the face of the next step as looking straight ahead and relaxed."""
         self._wants_straight = True
 
-    @property
-    def camera_angle(self) -> float | None:
-        """How far round from where the user looks the camera stands, in radians to the
-        character's own left. None until it is known what looking straight is."""
-        if self._finding or not np.isfinite(self._gone_s):
-            return None
-        return float(-self._straight[0] * self._signs[0])
+    def find_straight(self) -> None:
+        """Another camera is used: what is straight ahead has to be found out again."""
+        self._finding, self._lately = True, []
 
-    def step(self, seen: FaceSeen | None, silent: float, opened: float) -> Followed:
-        """`silent` is 1 while there is no voice; `opened` is how far the voice opens the mouth."""
-        self._share_the_mouth(silent)
+    @property
+    def straight(self) -> np.ndarray | None:
+        """How the camera sees a head that looks straight ahead: turn, nod and tilt. None until
+        that is known."""
+        return None if self._finding else self._straight[:3]
+
+    @property
+    def camera_place(self) -> tuple[float, float] | None:
+        """Where the camera stands, round to the user's own left and above the eyes, in radians.
+        None until it is known what looking straight is."""
+        return None if self._finding else camera_from(self._straight[:3])
+
+    def step(self, seen: FaceSeen | None, opened: float) -> Followed:
+        """`opened` is how far the voice opens the mouth."""
         if seen is not None:
             self._take(seen)
         self._wants_straight = False
@@ -142,35 +175,60 @@ class CameraFace:
             return NOBODY
         return self._followed(self._fade**2 * (3 - 2 * self._fade), opened)
 
-    def _share_the_mouth(self, silent: float) -> None:
-        seconds = MOUTH_OPENS_S if silent > self._mouth_share else MOUTH_YIELDS_S
-        self._mouth_share += (silent - self._mouth_share) * (1 - np.exp(-1 / self._fps / seconds))
-
     def _take(self, seen: FaceSeen) -> None:
-        if self._gone_s > FORGET_AFTER_S:
-            self._finding, self._samples, self._first_at = True, 0, seen.at
         if seen is not self._last:
+            gap = seen.at - self._last.at if self._last else 0.0
             self._last = seen
             self._amounts = np.array([seen.shapes.get(name, 0.0) for name in SHAPES])
-            self._angles = np.array([seen.turn, seen.nod, seen.tilt, *_eyes(seen.shapes)])
+            self._open_lids(seen, gap)
+            self._hidden = _hidden_sides(seen.turn)
+            eyes = _eyes(seen.shapes, self._hidden)
+            self._angles = np.array([seen.turn, seen.nod, seen.tilt, *eyes])
+            self._settle(gap)
             self._find_straight(seen.at)
+            if self._comes_round and not self._finding:
+                self._come_round(gap)
         if self._wants_straight:
             self._finding, self._straight = False, self._angles
-            self._relaxed = np.minimum(self._amounts, FULL * MOST_RELAXED)
+            self._relaxed = np.minimum(self._amounts, self._full * MOST_RELAXED)
         if self._fade == 0:
             self._start_springs()
 
     def _find_straight(self, at: float) -> None:
-        """The mean of all pictures in the first second."""
+        """Until the head was held still, the middle of what was seen lately has to do. What comes
+        round anyway does not wait for that."""
         if not self._finding:
             return
-        if at - self._first_at > FINDING_STRAIGHT_S and self._samples:
-            self._finding = False
-            return
-        if not self._samples:
-            self._straight = np.zeros(5)
-        self._samples += 1
-        self._straight = self._straight + (self._angles - self._straight) / self._samples
+        self._lately = [one for one in self._lately if at - one[0] <= FINDING_STRAIGHT_S]
+        is_long = bool(self._lately) and at - self._lately[0][0] >= FINDING_STRAIGHT_S * 0.9
+        self._lately.append((at, self._angles))
+        angles = np.array([angles for _at, angles in self._lately])
+        self._straight = angles.mean(axis=0)
+        is_still = np.ptp(angles[:, :3], axis=0).max() < STILL
+        self._finding = not (is_long and (is_still or self._comes_round))
+
+    def _open_lids(self, seen: FaceSeen, gap: float) -> None:
+        """Lids go down with eyes that look down, which is no blink."""
+        down = np.array([seen.shapes.get(name, 0.0) for name in DOWN])
+        share = 1 - np.exp(-gap / LOOKS_DOWN_S) if 0 < gap < LONGEST_GAP_S else 1.0
+        self._down = self._down + (down - self._down) * share
+        lowered = LIDS_FOLLOW * np.maximum(self._down - DOWN_FROM, 0)
+        self._amounts[IS_BLINK] -= lowered
+        self._full = FULL.copy()
+        least = RELAXED[IS_BLINK] + LEAST_BLINK
+        self._full[IS_BLINK] = np.maximum(FULL[IS_BLINK] - lowered, least)
+
+    def _settle(self, gap: float) -> None:
+        """Seen from below or the side, open eyes look partly closed and resting lips pressed."""
+        share = 1 - np.exp(-min(gap, LONGEST_GAP_S) / SETTLE_S)
+        settles = IS_CLOSED_LIPS | (IS_BLINK & (self._amounts < SHUT))
+        usual = self._relaxed + (self._amounts - self._relaxed) * share * settles
+        self._relaxed = np.minimum(usual, self._full * MOST_RELAXED)
+
+    def _come_round(self, gap: float) -> None:
+        share = 1 - np.exp(-min(gap, LONGEST_GAP_S) / COMES_ROUND_S)
+        way = np.array([share, share, share, 0, 0])
+        self._straight = self._straight + (self._angles - self._straight) * way
 
     def _start_springs(self) -> None:
         """A returning face starts where it is, not where the last one was."""
@@ -181,29 +239,31 @@ class CameraFace:
         self._lids = Spring(EYES_S, self._fps, goal[IS_BLINK], stages=1)
 
     def _head_goal(self) -> np.ndarray:
-        return (self._angles - self._straight)[:3] * self._signs * self._strength
+        moved = angles_from(self._straight[:3], self._angles[:3])
+        return moved * self._signs * min(self._strength, 1.0)
 
     def _eyes_goal(self) -> np.ndarray:
         """The eyes within the head."""
-        return (self._angles - self._straight)[3:] * self._signs[:2] * self._strength
+        moved = (self._angles - self._straight)[3:]
+        return moved * self._signs[:2] * min(self._strength, 1.0)
 
     def _shapes_goal(self) -> np.ndarray:
         strength = np.where(IS_BLINK, 1.0, self._strength)
-        amounts = (self._amounts - self._relaxed) / (FULL - self._relaxed) * strength
-        amounts = np.clip(amounts, 0, 1)
+        amounts = (self._amounts - self._relaxed) / (self._full - self._relaxed) * strength
+        amounts = _like_the_seen_half(np.clip(amounts, 0, 1), self._hidden)
         return amounts[SWAPPED] if self._mirror else amounts
 
     def _followed(self, share: float, opened: float) -> Followed:
         goal = self._shapes_goal()
         head, eyes = self._head.step(self._head_goal()), self._eyes.step(self._eyes_goal())
         lids = np.clip(self._lids.step(goal[IS_BLINK]), 0, 1)
-        room = np.where(IS_MOUTH, self._mouth_share, 1.0)
-        room[IS_WITH_THE_VOICE] = 1 - 0.4 * opened
-        amounts = np.clip(self._shapes.step(goal), 0, 1) * room * share
+        amounts = np.clip(self._shapes.step(goal), 0, 1)
+        opened = max(opened, float(amounts[JAW]))
+        amounts *= (1 - 0.4 * opened * YIELDS_TO_OPEN) * (1 - opened * IS_CLOSED_LIPS) * share
         shapes = dict(zip(SHAPES, amounts.tolist(), strict=True))
         for name in BLINKS:
             del shapes[name]
-        turn, nod, tilt = (HEAD_LIMITS * np.tanh(head / HEAD_LIMITS) * share).tolist()
+        turn, nod, tilt = (_within_limits(head) * share).tolist()
         # The body keeps the eyes on the camera while the head turns, so the glance away from it is
         # the direction of the head and the eyes together.
         gaze = np.clip(head[:2] + eyes, -GAZE_LIMITS, GAZE_LIMITS) * share
@@ -219,14 +279,38 @@ class CameraFace:
         )
 
 
-def _eyes(shapes: dict[str, float]) -> np.ndarray:
+def _within_limits(head: np.ndarray) -> np.ndarray:
+    """Slows down softly before a limit and never passes it."""
+    free = HEAD_LIMITS * FREELY
+    beyond = np.maximum(np.abs(head) - free, 0) / (HEAD_LIMITS - free)
+    return np.clip(head, -free, free) + np.sign(head) * (HEAD_LIMITS - free) * np.tanh(beyond)
+
+
+def _hidden_sides(turn: float) -> np.ndarray:
+    """How far the left and the right half of a face turned like this are out of sight, 0 to 1."""
+    start, end = TURNED_AWAY
+    share = np.clip((abs(turn) - start) / (end - start), 0, 1)
+    share = share**2 * (3 - 2 * share)
+    return np.array([share, 0.0] if turn > 0 else [0.0, share])
+
+
+def _like_the_seen_half(amounts: np.ndarray, hidden: np.ndarray) -> np.ndarray:
+    """What the camera cannot see does the same as the other side."""
+    pairs = amounts[PAIRS]
+    result = amounts.copy()
+    result[PAIRS] = pairs * (1 - hidden) + pairs[:, ::-1] * hidden
+    return result
+
+
+def _eyes(shapes: dict[str, float], hidden: np.ndarray) -> np.ndarray:
     """Where the eyes point within the head: to the person's own left, and down. Radians."""
     out_left, out_right, in_left, in_right, down_left, down_right, up_left, up_right = (
         shapes.get(name, 0.0) for name in EYE_SHAPES
     )
-    left = out_left - in_left + in_right - out_right
-    down = down_left + down_right - up_left - up_right
-    return np.array([left, down]) / 2 * EYE_REACH
+    each = np.array(
+        [[out_left - in_left, down_left - up_left], [in_right - out_right, down_right - up_right]]
+    )
+    return (1 - hidden) @ each / (1 - hidden).sum() * EYE_REACH
 
 
 def _eye_shapes(eyes: np.ndarray, share: float) -> dict[str, float]:

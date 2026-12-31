@@ -9,7 +9,7 @@ from characteranimator.figure.maths import clamp
 from characteranimator.figure.proportions import Proportions
 from characteranimator.live.spring import Spring
 from characteranimator.performance.camera import swayed
-from characteranimator.performance.standpoint import LENS, Standpoint, direction
+from characteranimator.performance.standpoint import FROM_SHOULDERS, LENS, Standpoint, direction
 
 GO_THERE_S = 0.45  # it is nearly there after five times this long
 WANDER_S = 3.0
@@ -44,6 +44,10 @@ class LiveCamera:
             self._place = Spring(GO_THERE_S, self._fps, self._goal)
             self._wander = Spring(WANDER_S, self._fps, self._wander_goal)
 
+    def keep_up(self, view: ViewSettings) -> None:
+        """Goes on to a place that has moved a little, with everything else as it is."""
+        self._goal = _place_of(view)
+
     def step(self, now: float) -> None:
         if self._moves == "dynamic" and now >= self._next_wander:
             self._next_wander = now + self._random.uniform(*WANDER_GAP_S)
@@ -73,7 +77,8 @@ class LiveCamera:
 
 def _place_of(view: ViewSettings) -> np.ndarray:
     angle, height = math.radians(view.bearing), math.radians(view.camera_height)
-    shot = Standpoint(view.body == "full", angle, height, view.camera_zoom).shot()
+    part = FROM_SHOULDERS if view.body == "shoulders" else None
+    shot = Standpoint(view.body == "full", angle, height, view.camera_zoom).shot(part=part)
     middle = shot.target_from[1]
     half = math.dist(shot.eye_from, shot.target_from) * HALF_LENS
     return np.array([angle, height, middle - half, middle + half])

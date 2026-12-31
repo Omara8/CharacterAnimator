@@ -17,7 +17,7 @@ from characteranimator.window.widgets import button
 WINDOW_SHARE = 0.9
 NOTES = {
     VoicePlace.BESIDE: "The background is transparent and shows black here. "
-    "The voice comes from voice.wav, in the same folder.",
+    "The voice comes from a sound file in the same folder.",
     VoicePlace.MISSING: "This plays without sound: its voice was changed or removed after the "
     "video was made. Make the video again to hear it.",
 }

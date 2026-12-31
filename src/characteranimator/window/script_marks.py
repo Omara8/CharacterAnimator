@@ -1,5 +1,6 @@
 """Colours in the script: its tags, and the heard words that may be wrong."""
 
+import re
 from collections.abc import Iterable
 
 from PySide6.QtGui import (
@@ -12,10 +13,14 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import QPlainTextEdit, QTextEdit
 
+from characteranimator.app.shared_script import COLON, TAGS_BEFORE, is_cue
 from characteranimator.performance.tags import Tag, direction_tags, usable_tags
 from characteranimator.script import TAG
 from characteranimator.transcribing.heard_text import UnsureWord
 from characteranimator.window.material import scheme
+
+FIRST_HUE = 0.42
+GOLDEN_PART = 0.381966  # of the circle of colours, from one speaker to the next
 
 
 class UnsureMarks:
@@ -72,7 +77,45 @@ class TagColours(QSyntaxHighlighter):
     def highlightBlock(self, line: str) -> None:
         for match in TAG.finditer(line):
             known = match.group(1).strip().lower() in self._known
-            look = QTextCharFormat()
-            look.setForeground(QColor(scheme.PRIMARY if known else scheme.ERROR))
-            look.setFontWeight(QFont.Weight.Bold)
-            self.setFormat(match.start(), len(match.group()), look)
+            colour = QColor(scheme.PRIMARY if known else scheme.ERROR)
+            self._paint(match.start(), match.end(), colour)
+
+    def _paint(self, start: int, end: int, colour: QColor) -> None:
+        look = QTextCharFormat()
+        look.setForeground(colour)
+        look.setFontWeight(QFont.Weight.Bold)
+        self.setFormat(start, end - start, look)
+
+
+class ConversationColours(TagColours):
+    """Each speaker has a colour of their own, and so have the cues."""
+
+    def __init__(self, document: QTextDocument):
+        super().__init__(document)
+        self._names: list[str] = []
+        self._name: re.Pattern | None = None
+
+    def know_speakers(self, names: list[str]) -> None:
+        if names == self._names:
+            return
+        self._names = names
+        longest_first = sorted(names, key=len, reverse=True)
+        any_name = "|".join(map(re.escape, longest_first))
+        self._name = re.compile(rf"{TAGS_BEFORE}({any_name})(?={COLON})", re.IGNORECASE)
+        self.rehighlight()
+
+    def highlightBlock(self, line: str) -> None:
+        super().highlightBlock(line)
+        for match in TAG.finditer(line):
+            if is_cue(match.group(1)):
+                self._paint(match.start(), match.end(), QColor(scheme.ON_WARNING_CONTAINER))
+        speaker = self._name.match(line) if self._names else None
+        if speaker:
+            names = [name.casefold() for name in self._names]
+            colour = speaker_colour(names.index(speaker[1].casefold()))
+            self._paint(speaker.start(1), speaker.end(1), colour)
+
+
+def speaker_colour(place: int) -> QColor:
+    """Neighbours differ clearly, however many there are."""
+    return QColor.fromHslF((FIRST_HUE + place * GOLDEN_PART) % 1, 0.6, 0.75)

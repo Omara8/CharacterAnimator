@@ -13,6 +13,7 @@ from PySide6.QtWidgets import QApplication, QLabel
 
 from characteranimator.app.settings_store import SettingsStore
 from characteranimator.app.voice_keeping import UsualVoice
+from characteranimator.app.voice_library import VoiceLibrary
 from characteranimator.app.voices import VoiceOffer
 from characteranimator.downloads.items import State
 from characteranimator.voices.engine import Voice, VoiceError, VoiceModel
@@ -48,7 +49,8 @@ class FakeVoices:
     answer = READY
     error = None
 
-    def __init__(self):
+    def __init__(self, folder):
+        self.library = VoiceLibrary(folder)
         self.tested = []
 
     def offer(self):
@@ -67,8 +69,8 @@ def qt():
 
 
 @pytest.fixture
-def voices():
-    return FakeVoices()
+def voices(tmp_path):
+    return FakeVoices(tmp_path)
 
 
 @pytest.fixture
@@ -130,6 +132,28 @@ def test_a_saved_voice_and_a_sound_file_never_stay_together(card, settings):
     pick(card._source._saved, "mine")
     voice = settings.effective().voice
     assert (voice.voice, voice.sample, voice.sample_text) == ("mine", None, None)
+
+
+def test_one_of_the_users_voices_can_be_picked(card, voices, settings, tmp_path):
+    sound = tmp_path / "deep.wav"
+    sound.write_bytes(b"sound")
+    voice = voices.library.add(sound, "Storyteller")
+    card._source._voice._pick(voice.id)
+    assert settings.value("voice.sample") == str(voice.file)
+    assert card._source._voice.words == "Storyteller"
+    assert card._source._sample_name.isHidden()
+
+
+def test_a_sound_file_from_elsewhere_stays_chosen(card, settings, tmp_path):
+    sound = tmp_path / "me.ogg"
+    sound.write_bytes(b"sound")
+    card._source._take(sound)
+    assert settings.value("voice.sample") == str(sound)
+    assert card._source._voice.words == "me.ogg"
+    assert not card._source._sample_name.isHidden()
+    sound.unlink()
+    card.look()
+    assert card._source._voice.words == "me (no longer here)"
 
 
 def test_looking_at_the_sound_file_choice_changes_nothing(card, settings):

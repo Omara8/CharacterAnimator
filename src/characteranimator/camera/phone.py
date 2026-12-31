@@ -212,7 +212,7 @@ def _command(server_id: str, side: str, size: str) -> str:
         size,
         "camera_fps=30",
         "max_fps=30",
-        "video_bit_rate=4000000",
+        "video_bit_rate=8000000",
     )
     return " ".join((SERVER, *options))
 

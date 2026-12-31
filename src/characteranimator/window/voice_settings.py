@@ -51,7 +51,7 @@ class VoiceSettingsCard(QWidget):
         self._message.hide()
         self._model = VoiceModelCard()
         self._limit = Notice(Tone.WARNING)  # what the licence forbids, also while folded away
-        self._source = VoiceSourceCard()
+        self._source = VoiceSourceCard(voices.library)
         self._speaking = VoiceSpeakingCard()
         self._test = VoiceTestCard(keeper, voices, background)
         for part in (self._model, self._source, self._speaking):
@@ -157,6 +157,8 @@ class VoiceSettingsCard(QWidget):
             self._limit.say(model.licence.statement, Tone.WARNING)
         else:
             self._limit.leave()
-        self._source.show_choice(voice, model, self._offer.voices)
+        self._source.show_choice(
+            voice, model, self._offer.voices, self._keeper.default(), self._keeper.missing_default()
+        )
         self._speaking.show_choice(voice)
         self._test.allow(model is not None)

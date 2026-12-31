@@ -14,12 +14,11 @@ from PySide6.QtWidgets import QApplication
 from characteranimator.app.characters import CharacterLibrary
 from characteranimator.app.errors import AppError
 from characteranimator.app.settings_store import SettingsStore
+from characteranimator.app.voice_presets import PresetLibrary
 from characteranimator.camera.seen import FaceSeen
 from characteranimator.character_kind import MODEL_FILE, RIG_FILE, CharacterKind
 from characteranimator.config import LiveViewSettings
 from characteranimator.live.hearing import SILENCE
-from characteranimator.live.pace import FPS
-from characteranimator.live.words import LiveWords
 from characteranimator.performance.moods import MOODS
 from characteranimator.service import engine as engine_module
 from characteranimator.service.client import CharacterName, Listening, Pixels, Watching
@@ -27,6 +26,8 @@ from characteranimator.service.controls import LiveControls
 from characteranimator.service.engine import LiveEngine
 from characteranimator.service.eyes import NO_CAMERA, UsualCamera
 from characteranimator.service.usual_character import usual_character
+from characteranimator.service.voice_out import RATE, VoiceOut
+from characteranimator.sound.effects import NORMAL, READY_PRESETS
 from people import Animation, Person, write_person
 
 WIDTH, HEIGHT = 480, 270  # small, for computers that draw on the processor
@@ -61,7 +62,7 @@ class MadeUpSound(QObject):
 
     def __init__(self, name, parent):
         super().__init__(parent)
-        self.name, self.is_on = name, False
+        self.name, self.is_on, self.is_muted = name, False, False
 
     def start(self) -> None:
         if self.name == "Unplugged":
@@ -71,21 +72,8 @@ class MadeUpSound(QObject):
     def stop(self) -> None:
         self.is_on = False
 
-
-class MadeUpEar:
-    """Reads the same text in everything it hears."""
-
-    def __init__(self):
-        self.text, self.is_awake = "", False
-
-    def wake(self) -> None:
-        self.is_awake = True
-
-    def hear(self, _rate: int, _samples: np.ndarray) -> str:
-        return self.text
-
-    def sleep(self) -> None:
-        self.is_awake = False
+    def mute(self, is_muted: bool) -> None:
+        self.is_muted = is_muted
 
 
 class MadeUpEyes:
@@ -93,6 +81,7 @@ class MadeUpEyes:
 
     def __init__(self):
         self.watching, self.seen, self.picture, self.problem = NO_CAMERA, None, None, ""
+        self.is_open, self.body = False, None
 
     def watch(self, watching) -> None:
         self.watching = watching
@@ -104,11 +93,6 @@ class MadeUpEyes:
 @pytest.fixture
 def eyes():
     return MadeUpEyes()
-
-
-@pytest.fixture
-def ear():
-    return MadeUpEar()
 
 
 @pytest.fixture
@@ -126,7 +110,12 @@ def broadcast(gpu):
 
 
 @pytest.fixture
-def engine(broadcast, characters, ear, eyes, monkeypatch):
+def presets(tmp_path):
+    return PresetLibrary(SettingsStore(tmp_path / "config.yaml"))
+
+
+@pytest.fixture
+def engine(broadcast, characters, eyes, presets, monkeypatch):
     monkeypatch.setattr(engine_module, "WIDTH", WIDTH)
     monkeypatch.setattr(engine_module, "HEIGHT", HEIGHT)
     monkeypatch.setattr(engine_module, "SHADOW_SIZE", SHADOW_SIZE)
@@ -134,7 +123,7 @@ def engine(broadcast, characters, ear, eyes, monkeypatch):
     monkeypatch.setattr(engine_module, "RecordingSound", MadeUpSound)
     monkeypatch.setattr(engine_module, "microphone_names", lambda: ["Headset", "Desk"])
     monkeypatch.setattr(engine_module, "webcam_names", lambda: ["Cam", "Other cam"])
-    engine = LiveEngine(broadcast, characters, LiveWords(ear, FPS), eyes)
+    engine = LiveEngine(broadcast, characters, eyes, presets, VoiceOut())
     yield engine
     engine.quit()
 
@@ -181,8 +170,11 @@ def test_it_listens_to_the_microphone_from_the_start(live):
 def test_without_its_microphone_it_still_comes_on_and_says_why(engine):
     engine.begin(lambda: "ada", lambda: "Unplugged")
     assert engine.state.character == "ada"
-    assert engine.state.listening == Listening("nothing")
     assert "Unplugged is not connected" in engine.state.problem
+    assert engine.state.listening == Listening("microphone", "Unplugged")
+    assert engine._again.isActive()  # until it is there
+    engine.listen("nothing", None)
+    assert not engine._again.isActive() and engine.state.problem == ""
 
 
 def test_the_ground_can_be_green(live, broadcast):
@@ -216,20 +208,21 @@ def test_the_view_from_the_settings_is_used_from_the_start(engine):
     assert engine.state.view == view.model_dump()
 
 
-def test_the_angle_of_the_users_camera_is_taken_over(live, eyes, monkeypatch):
-    with pytest.raises(AppError, match="does not see a face"):
-        live.match_camera()
-    eyes.seen = FaceSeen(0.0, {}, 0.5, 0.0, 0.0)
+def test_another_camera_finds_out_anew_what_is_straight_ahead(live, monkeypatch):
+    asked = []
     performer = type(live._on_stage.performer)
-    monkeypatch.setattr(performer, "camera_angle", None)
-    with pytest.raises(AppError, match="long enough"):
-        live.match_camera()
-    monkeypatch.setattr(performer, "camera_angle", 0.5)
-    live.match_camera()
-    assert live.state.view["camera_angle"] == 29
-    monkeypatch.setattr(performer, "camera_angle", -2.0)
-    live.match_camera()
-    assert live.state.view["camera_angle"] == -70
+    monkeypatch.setattr(performer, "forget_camera", lambda _self: asked.append(True))
+    live.watch("webcam", "Desk")
+    live.watch("webcam", "Desk")
+    assert asked == [True]
+
+
+def test_a_place_chosen_by_hand_counts_more_than_the_users_camera(live):
+    assert live.state.view["from_my_camera"]
+    live.change_view({"camera_angle": 30})
+    assert not live.state.view["from_my_camera"]
+    live.change_view({"from_my_camera": True})
+    assert (live.state.view["from_my_camera"], live.state.view["camera_angle"]) == (True, 0)
 
 
 def test_while_hidden_nothing_is_heard_or_drawn(live, broadcast):
@@ -312,11 +305,14 @@ def test_only_one_sound_is_heard_at_a_time(live, tmp_path):
     assert live.state.listening == Listening("nothing") and live.state.problem == ""
 
 
-def test_a_microphone_that_is_pulled_out_says_so(live):
+def test_a_microphone_that_is_pulled_out_says_so_and_comes_back(live):
     live.listen("microphone", "Desk")
     live._sound.ended.emit("The microphone stopped")
-    assert live.state.listening == Listening("nothing")
+    assert live._sound is None
+    assert live.state.listening == Listening("microphone", "Desk")
     assert live.state.problem == "The microphone stopped."
+    live._again.timeout.emit()
+    assert live._sound.is_on and live.state.problem == ""
 
 
 @pytest.mark.parametrize(
@@ -407,9 +403,12 @@ def test_the_character_from_the_settings_comes_first(tmp_path, characters):
     assert usual_character(settings, characters) == "ada"
     settings.change("puppet", "zoe")
     assert usual_character(settings, characters) == "zoe"
-    settings.change("puppet", "flat")
+    settings.change("puppet", "ada")
+    settings.change("live_character", "zoe")
+    assert usual_character(settings, characters) == "zoe"
+    settings.change("live_character", "flat")
     assert usual_character(settings, characters) == "ada"
-    settings.change("puppet", "gone")
+    settings.change("live_character", "gone")
     with pytest.raises(AppError, match="gone"):
         usual_character(settings, characters)
 
@@ -420,27 +419,63 @@ def test_without_any_3d_character_it_says_what_to_do(tmp_path):
         usual_character(SettingsStore(tmp_path / "config.yaml"), empty)
 
 
-def test_what_is_said_reaches_the_character(live, ear):
-    ear.text = "No, no."
-    wait_for(lambda: ear.is_awake)
-    voice = 0.3 * np.sin(np.arange(1600) * 0.1)
-    performer = live._on_stage.performer
+def test_the_voice_goes_out_and_moves_the_mouth(live):
+    listener = live.voice_out.listen()
+    next(listener)
+    assert live.state.sends_sound
+    voice = 0.3 * np.sin(np.arange(RATE // 10) * 0.05)
 
-    def acts_it_out() -> bool:
-        live._sound.heard.emit(16000, voice)
-        return performer._moves.is_busy(performer.time)
+    def is_loud() -> bool:
+        live._sound.heard.emit(RATE, voice)
+        return live.state.level > 0.3
 
-    wait_for(acts_it_out)
-
-
-def test_words_are_only_understood_while_there_is_something_to_hear(live, ear):
-    wait_for(lambda: ear.is_awake)
+    wait_for(is_loud)
+    assert next(listener)
+    live.mute(True)
+    assert live._sound.is_muted and live.state.muted and not live.state.sends_sound
+    live.listen("microphone", "Desk")
+    assert live._sound.is_muted
+    live.mute(False)
     live.show(False)
-    wait_for(lambda: not ear.is_awake)
-    live.show(True)
-    wait_for(lambda: ear.is_awake)
-    live.listen("nothing", None)
-    wait_for(lambda: not ear.is_awake)
+    assert live.state.level == 0 and not live.state.sends_sound
+    listener.close()
+
+
+def test_a_recording_does_not_go_out(live, tmp_path):
+    listener = live.voice_out.listen()
+    next(listener)
+    live.listen("recording", str(tmp_path / "voice.wav"))
+    assert not live.state.sends_sound
+    listener.close()
+
+
+def test_a_voice_that_fails_starts_again(live, monkeypatch):
+    with monkeypatch.context() as broken:
+        broken.setattr(live._voice, "take", lambda *_: 1 / 0)
+        live._sound.heard.emit(RATE, np.zeros(480))
+        wait_for(lambda: live._sound is None)
+    assert "The voice stopped" in live.state.problem
+    live._again.timeout.emit()
+    assert live._sound.is_on and live.state.problem == ""
+
+
+def test_the_voice_preset_changes_only_to_one_that_is_there(live, monkeypatch):
+    used = []
+    monkeypatch.setattr(live._voice, "change", used.append)
+    assert live.state.preset == NORMAL
+    live.use_preset("giant")
+    with pytest.raises(AppError, match="no longer there"):
+        live.use_preset("gone")
+    assert live.state.preset == "giant"
+    assert used == [READY_PRESETS["giant"].effects]
+
+
+def test_a_usual_preset_that_is_gone_is_told_and_the_voice_stays_normal(engine):
+    engine.begin(lambda: "ada", lambda: "Headset", find_preset=lambda: "gone")
+    assert "no longer there" in engine.state.problem
+    assert engine.state.preset == NORMAL and engine._sound.is_on
+    engine.use_preset("deep")
+    assert engine.state.problem == ""
 
 
 def test_the_animations_of_the_character_on_stage_can_be_played(live, characters, tmp_path):
@@ -476,7 +511,9 @@ def test_without_its_webcam_it_still_comes_on_and_says_why(engine, monkeypatch):
 def test_the_face_that_is_seen_reaches_the_character(live, eyes, monkeypatch):
     performer, acted, asked = live._on_stage.performer, [], []
     act = performer.act
-    monkeypatch.setattr(performer, "act", lambda heard, seen: acted.append(seen) or act(heard))
+    monkeypatch.setattr(
+        performer, "act", lambda heard, seen, _body: acted.append(seen) or act(heard)
+    )
     monkeypatch.setattr(performer, "follow", lambda *how: asked.append(how))
     monkeypatch.setattr(performer, "look_straight", lambda: asked.append("straight"))
     with pytest.raises(AppError, match="does not see a face"):

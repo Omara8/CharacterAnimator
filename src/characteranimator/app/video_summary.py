@@ -4,14 +4,14 @@ from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
 
-import soundfile
-
+from characteranimator.app.sound_shape import sound_seconds
 from characteranimator.app.stage_status import StageState, StageStatus
 from characteranimator.app.videos import Video
+from characteranimator.core.sound_track import has_sound_track
+from characteranimator.stages.common import VOICE_FILE, finished_sound
 
 SEE_THROUGH_FILE = "avatar.mov"
 FINISHED_FILES = ("video.mp4", SEE_THROUGH_FILE)
-VOICE_FILE = "voice.wav"
 
 
 class VoicePlace(Enum):
@@ -23,7 +23,7 @@ class VoicePlace(Enum):
 
     def file_for(self, finished: Path) -> Path | None:
         """The sound file to play along with the video, if it needs one."""
-        return finished.with_name(VOICE_FILE) if self is VoicePlace.BESIDE else None
+        return finished_sound(finished.parent) if self is VoicePlace.BESIDE else None
 
 
 class Progress(Enum):
@@ -87,17 +87,9 @@ def _note(video: Video, progress: Progress) -> str:
     return ""
 
 
-def sound_seconds(voice: Path) -> float | None:
-    """None when the file cannot be read as sound."""
-    try:
-        return soundfile.info(voice).duration
-    except (OSError, soundfile.LibsndfileError):
-        return None
-
-
 def voice_place(finished: Path) -> VoicePlace:
     """A voice that is newer than a see-through video does not belong to it."""
-    if finished.name != SEE_THROUGH_FILE:
+    if finished.name != SEE_THROUGH_FILE or has_sound_track(finished):
         return VoicePlace.INSIDE
     voice = finished.with_name(VOICE_FILE)
     fits = voice.is_file() and voice.stat().st_mtime <= finished.stat().st_mtime

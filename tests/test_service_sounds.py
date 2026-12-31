@@ -127,6 +127,25 @@ def test_only_a_microphone_that_stops_by_itself_is_reported(desk):
     assert len(ended) == 1 and "stopped" in ended[0]
 
 
+def test_a_muted_microphone_fades_out_and_then_only_gives_silence(desk):
+    pieces = []
+    desk.heard.connect(lambda _rate, samples: pieces.append(samples))
+    for muted in (False, True, True, False):
+        desk.mute(muted)
+        desk._tell(48000, np.ones(5))
+    whole, falling, silent, rising = pieces
+    assert whole.tolist() == [1] * 5 and silent.tolist() == [0] * 5
+    assert falling.tolist() == rising.tolist()[::-1] == [1, 0.75, 0.5, 0.25, 0]
+
+
+def test_a_microphone_that_is_muted_from_the_start_lets_nothing_through(desk):
+    pieces = []
+    desk.heard.connect(lambda _rate, samples: pieces.append(samples))
+    desk.mute(True)
+    desk._tell(48000, np.ones(5))
+    assert not pieces[0].any()
+
+
 def test_a_recording_that_is_gone_says_so(qt, tmp_path):
     with pytest.raises(AppError, match=r"gone\.wav cannot be played"):
         RecordingSound(tmp_path / "gone.wav", qt)

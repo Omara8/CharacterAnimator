@@ -8,11 +8,21 @@ from PySide6.QtGui import QResizeEvent, QShowEvent
 from PySide6.QtWidgets import QHBoxLayout, QStackedWidget, QVBoxLayout, QWidget
 
 from characteranimator.app.errors import AppError
-from characteranimator.app.job_events import JobEvent, StageProgress
+from characteranimator.app.job_events import (
+    JobEvent,
+    JobFailed,
+    JobFinished,
+    JobNeedsApproval,
+    JobStopped,
+    LayerStarted,
+    StageProgress,
+)
 from characteranimator.app.jobs import JobRunner
+from characteranimator.app.layered_summary import summarise_layers
+from characteranimator.app.layered_videos import LayeredVideos
 from characteranimator.app.video_stills import VideoStills
 from characteranimator.app.video_summary import VideoSummary, summarise
-from characteranimator.app.videos import VideoLibrary
+from characteranimator.app.videos import Video, VideoLibrary
 from characteranimator.window.background import Background
 from characteranimator.window.icons import Drawing
 from characteranimator.window.material import dialogs
@@ -20,7 +30,9 @@ from characteranimator.window.material.buttons import FloatingButton, Look
 from characteranimator.window.material.empty_state import EmptyState
 from characteranimator.window.material.fields import SearchField
 from characteranimator.window.material.snackbar import Snackbar
+from characteranimator.window.new_video import ask_new_video
 from characteranimator.window.restore_dialog import RestoreDialog
+from characteranimator.window.short_names import shortened
 from characteranimator.window.video_line import VideoLine
 from characteranimator.window.video_list import VideoList
 from characteranimator.window.watching import watch
@@ -28,7 +40,6 @@ from characteranimator.window.widgets import button, column, error_words, row, t
 
 MANY = 8  # with more videos than this, there is a search
 EDGE = 24
-LONGEST_IN_MESSAGE = 32
 
 
 class VideosPage(QWidget):
@@ -37,13 +48,17 @@ class VideosPage(QWidget):
     def __init__(
         self,
         videos: VideoLibrary,
+        layered: LayeredVideos,
         jobs: JobRunner,
         background: Background,
         stills: VideoStills,
     ):
+        """`layered` are the same videos, for those with several characters."""
         super().__init__()
         self.setProperty("role", "page")
         self._videos = videos
+        self._layered = layered
+        self._making: tuple[str, str] | None = None  # a video, and which layer is made now
         self._jobs = jobs
         self._background = background
         self._stills = stills
@@ -93,13 +108,27 @@ class VideosPage(QWidget):
 
     def refresh(self) -> None:
         self._background.run(
-            lambda: [summarise(video) for video in self._videos.all()],
+            lambda: [self._summarise(video) for video in self._videos.all()],
             self.show_videos,
             self._show_problem,
         )
 
+    def _summarise(self, video: Video) -> VideoSummary:
+        if self._layered.is_layered(video.name):
+            return summarise_layers(video, self._layered.layers(video.name).all())
+        return summarise(video)
+
     def job_happened(self, event: JobEvent) -> None:
         """A step that ends changes what a video's line says."""
+        match event:
+            case LayerStarted(job, _, number, count):
+                self._making = (job.request.video, f"Making {number} of {count}")
+                self._show_making()
+            case JobFinished() | JobNeedsApproval() | JobStopped() | JobFailed() if (
+                self._making and self._making[0] == event.job.request.video
+            ):
+                self._making = None
+                self._show_making()
         if self.isVisible() and not isinstance(event, StageProgress):
             self.refresh()
 
@@ -109,9 +138,15 @@ class VideosPage(QWidget):
             self._search.set_text("")
         self._search.setVisible(many)
         self._list.show_videos(videos)
+        self._show_making()
         self._show_view(self._list if videos else self._nothing)
         for video in videos:
             self._ask_still(video)
+
+    def _show_making(self) -> None:
+        video, words = self._making or ("", "")
+        for name, line in self._list.lines.items():
+            line.show_making(words if name == video else "")
 
     def _top(self) -> QHBoxLayout:
         top = row(None, gap=8)
@@ -152,9 +187,9 @@ class VideosPage(QWidget):
         self._background.run(find, show, lambda _error: None)
 
     def _create(self) -> None:
-        name = dialogs.ask_text(self, "New video", "What is it called?", "Create")
-        if name:
-            self._change(lambda: self.opened.emit(self._videos.create(name).name))
+        if wanted := ask_new_video(self):
+            kind = self._layered if wanted.has_layers else self._videos
+            self._change(lambda: self.opened.emit(kind.create(wanted.name).name))
 
     def _rename(self, name: str) -> None:
         wanted = dialogs.ask_text(self, "Rename", "New name", "Rename", name)
@@ -167,9 +202,11 @@ class VideosPage(QWidget):
         self.refresh()
 
     def _copy(self, name: str) -> None:
-        self._background.run(
-            lambda: self._videos.duplicate(name), lambda _copy: self.refresh(), self._warn
-        )
+        def copy() -> None:
+            kind = self._layered if self._layered.is_layered(name) else self._videos
+            kind.duplicate(name)
+
+        self._background.run(copy, lambda _done: self.refresh(), self._warn)
 
     def _show_deleted(self) -> None:
         dialog = RestoreDialog("Deleted videos", self._videos.deleted, self._videos.restore, self)
@@ -187,7 +224,7 @@ class VideosPage(QWidget):
         self._videos.remove(name)
         self.refresh()
         self._snackbar.say(
-            f"{_shortened(name)} was deleted",
+            f"{shortened(name)} was deleted",
             "Undo",
             lambda: self._change(lambda: self._put_back(name)),
         )
@@ -208,7 +245,3 @@ class VideosPage(QWidget):
 
     def _warn(self, error: Exception) -> None:
         dialogs.tell(self, "That did not work", error_words(error))
-
-
-def _shortened(name: str) -> str:
-    return name if len(name) <= LONGEST_IN_MESSAGE else f"{name[: LONGEST_IN_MESSAGE - 1]}…"

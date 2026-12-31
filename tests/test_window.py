@@ -27,10 +27,13 @@ from characteranimator.app.job_events import (
     JobStarted,
     StageProgress,
 )
+from characteranimator.app.layered_videos import LayeredVideos
 from characteranimator.app.portraits import Portraits
 from characteranimator.app.settings_store import SettingsStore
 from characteranimator.app.video_summary import Progress, VideoSummary
 from characteranimator.app.videos import VideoLibrary
+from characteranimator.app.voice_library import VoiceLibrary
+from characteranimator.app.voice_use import VoiceUse
 from characteranimator.config import OutputSettings
 from characteranimator.core.finding import Finding
 from characteranimator.doctor.status import Status
@@ -223,7 +226,7 @@ def test_the_menu_gets_narrow_with_the_window(qt, background):
 
 
 def test_only_finished_videos_can_be_played(background, tmp_path):
-    page = VideosPage(None, SimpleNamespace(), background, NO_STILLS)
+    page = VideosPage(None, None, SimpleNamespace(), background, NO_STILLS)
     done = VideoSummary("a", tmp_path, Progress.READY, "", 61.4, tmp_path / "video.mp4")
     waiting = VideoSummary("b", tmp_path, Progress.WAITING, "", None, None)
     page.show_videos([done, waiting])
@@ -238,7 +241,7 @@ def test_the_list_of_videos_is_changed_in_place_and_can_be_searched(background, 
     def video(name, progress=Progress.WAITING):
         return VideoSummary(name, tmp_path, progress, "", None, None)
 
-    page = VideosPage(None, SimpleNamespace(), background, NO_STILLS)
+    page = VideosPage(None, None, SimpleNamespace(), background, NO_STILLS)
     names = [f"clip {letter}" for letter in "abcdefghi"]
     page.show_videos([video(name) for name in names])
     before = dict(page._list.lines)
@@ -255,7 +258,7 @@ def test_the_list_of_videos_is_changed_in_place_and_can_be_searched(background, 
 
 
 def test_pressing_a_video_opens_it(background, tmp_path):
-    page, opened = VideosPage(None, SimpleNamespace(), background, NO_STILLS), []
+    page, opened = VideosPage(None, None, SimpleNamespace(), background, NO_STILLS), []
     page.opened.connect(opened.append)
     page.show_videos([VideoSummary("a", tmp_path, Progress.WAITING, "", None, None)])
     page._list.lines["a"].pressed.emit()
@@ -270,9 +273,8 @@ def test_a_video_can_be_renamed_copied_deleted_and_put_back(qt, background, tmp_
     videos = VideoLibrary(tmp_path, lambda _: [])
     videos.create("clip")
     busy = set()
-    page = VideosPage(
-        videos, SimpleNamespace(is_busy_with=busy.__contains__), background, NO_STILLS
-    )
+    jobs = SimpleNamespace(is_busy_with=busy.__contains__)
+    page = VideosPage(videos, LayeredVideos(videos, lambda _: []), jobs, background, NO_STILLS)
 
     def shown(*names):
         page.refresh()
@@ -353,14 +355,25 @@ def characters(background, tmp_path):
     library = CharacterLibrary(tmp_path / "puppets", {CharacterKind.MODEL: lambda _: findings})
     library.add_model(file)
     videos = VideoLibrary(tmp_path / "videos", lambda _: [])
-    choice = CharacterChoice(library, SettingsStore(tmp_path / "config.yaml"), videos, None)
+    settings = SettingsStore(tmp_path / "config.yaml")
+    choice = CharacterChoice(library, settings, videos, None)
+    voices = VoiceLibrary(tmp_path)
+    use = VoiceUse(voices, library, videos, settings, None)
 
     def draw(_source):
         return Image.new("RGBA", (8, 8))
 
     puppets = PuppetScreen(library, OutputSettings, background)
-    page = CharactersPage(library, choice, Portraits(draw), draw, background, puppets)
-    return SimpleNamespace(page=page, library=library, choice=choice, findings=findings, file=file)
+    page = CharactersPage(library, choice, voices, use, Portraits(draw), draw, background, puppets)
+    return SimpleNamespace(
+        page=page,
+        library=library,
+        choice=choice,
+        findings=findings,
+        file=file,
+        voices=voices,
+        videos=videos,
+    )
 
 
 def check_file(qt, characters):
@@ -370,13 +383,14 @@ def check_file(qt, characters):
     return page._check
 
 
-def test_a_new_character_can_be_added_and_used_at_once(qt, characters):
+def test_a_new_character_joins_the_others_and_changes_no_video(qt, characters):
     check = check_file(qt, characters)
     assert check._title.text() == "This character can do everything"
     check._name.set_text("Grace")
-    check._add_and_use.click()
-    wait_until(qt, lambda: characters.choice.current == "Grace")
+    check._add.click()
+    wait_until(qt, lambda: len(characters.library.all()) == 2)
     assert [character.name for character in characters.library.all()] == ["ada", "Grace"]
+    assert characters.choice.current is None
 
 
 def test_a_weak_character_can_be_added_but_a_broken_one_cannot(qt, characters):
@@ -390,17 +404,50 @@ def test_a_weak_character_can_be_added_but_a_broken_one_cannot(qt, characters):
     assert not check._add.isEnabled()
 
 
-def test_the_current_character_is_marked(qt, characters):
+def test_a_card_says_how_many_videos_a_character_is_in(qt, characters):
     page = characters.page
     page.refresh()
     card = page._list.card("ada")
-    assert card._in_use.isHidden()
-    card.pressed.emit()
-    assert characters.choice.current == "ada"
+    assert card._about.words == "3D · not used yet"
+    characters.videos.create("one")
+    characters.videos.create("two", "ada")
+    page.refresh()
+    assert card._about.words == "3D · used in 1 video"
+    characters.choice.use("ada")
+    page.refresh()
     assert page._list.card("ada") is card  # it is changed in place
-    assert card.is_chosen and card._use.isHidden() and not card._in_use.isHidden()
+    assert card._about.words == "3D · used in 2 videos"
     assert [line.text() for line in card._menu().actions()] == ["Rename", "Remove"]
     wait_until(qt, lambda: card.portrait.has_picture)
+
+
+def test_the_default_voice_is_chosen_on_the_card(characters):
+    sound = characters.file.with_name("deep.wav")
+    sound.write_bytes(b"sound")
+    voice = characters.voices.add(sound, "Storyteller")
+    page = characters.page
+    page.refresh()
+    card = page._list.card("ada")
+    assert card.voice.words == "Not chosen yet"
+    card.voice._pick(voice.id)
+    assert characters.library.get("ada").credits.voice == voice.id
+    assert card.voice.words == "Storyteller"
+    card.voice.picked.emit(None)
+    assert characters.library.get("ada").credits.voice is None
+    assert card.voice.words == "Not chosen yet"
+
+
+def test_characters_are_found_by_their_name(characters):
+    characters.library.add_model(characters.file, "Grace")
+    page = characters.page
+    page.refresh()
+    people = page._list
+    people._search.set_text("gra")
+    assert people.card("ada").isHidden() and not people.card("Grace").isHidden()
+    people._search.set_text("nobody")
+    assert not people._none_found.isHidden()
+    people._search.set_text("")
+    assert not people.card("ada").isHidden() and people._none_found.isHidden()
 
 
 def test_a_removed_character_can_be_put_back_at_once(characters, monkeypatch):

@@ -17,16 +17,22 @@ PLAN_WIDTH, PLAN_HEIGHT = 240, 150
 PERSON_FROM_TOP = 34
 HEAD, SHOULDERS = 9, 21  # half the size, seen from above
 REACH = 92  # from the character to the camera when nothing is enlarged
-SCREEN_AWAY, SCREEN_WIDTH = 50, 46
+LOOK_LONG = 50  # how far its look is drawn when it is not into the camera
+# For each body its drawing, and where that starts and ends, as shares of the picture's height.
+BODY_DRAWINGS = {
+    "full": (body, 0.08, 0.94),
+    "torso": (bust, 0.12, 1.0),
+    "shoulders": (bust, 0.12, 1.5),
+}
 CAMERA_LONG, CAMERA_WIDE, CAMERA_LENS = 20, 15, 7
 
 
 class BodyPicture(QWidget):
-    """A whole person, or one from the chest up."""
+    """A person, as much of it as one of the `body` settings shows."""
 
-    def __init__(self, is_whole: bool):
+    def __init__(self, shown: str):
         super().__init__()
-        self._is_whole = is_whole
+        self._draw, self._top, self._bottom = BODY_DRAWINGS[shown]
         self.setFixedHeight(BODY_HEIGHT)
 
     def paintEvent(self, _event: QPaintEvent) -> None:
@@ -37,15 +43,17 @@ class BodyPicture(QWidget):
         painter.setClipPath(rounded(area, Corner.SMALL))
         painter.fillRect(area, QColor(scheme.SURFACE_CONTAINER_LOWEST))
         height = area.height()
-        top, bottom = (0.08, 0.94) if self._is_whole else (0.12, 1.0)
         person = QRectF(
-            area.center().x() - height / 2, top * height, height, (bottom - top) * height
+            area.center().x() - height / 2,
+            self._top * height,
+            height,
+            (self._bottom - self._top) * height,
         )
-        fill(painter, (body if self._is_whole else bust)(person), scheme.PRIMARY)
+        fill(painter, self._draw(person), scheme.PRIMARY)
 
 
 class CameraPlan(QWidget):
-    """The character from above, looking down the picture, with the camera and its screen."""
+    """The character from above, looking down the picture, with the camera and where it looks."""
 
     def __init__(self):
         super().__init__()
@@ -77,16 +85,13 @@ class PlanDrawing:
         self.camera = self._place(view.bearing, REACH / math.sqrt(view.camera_zoom))
 
     def paint(self, painter: QPainter) -> None:
-        looks_at_screen = self._view.looks_at == "screen"
-        screen = self._place(0, SCREEN_AWAY)
+        is_from_side = self._view.looks_at == "screen"
+        ahead = self._place(0, LOOK_LONG)
         self._paint_field(painter)
         painter.setPen(QPen(QColor(scheme.PRIMARY), 2, Qt.PenStyle.DashLine))
-        painter.drawLine(self._person, screen if looks_at_screen else self.camera)
+        painter.drawLine(self._person, ahead if is_from_side else self.camera)
         painter.setPen(Qt.PenStyle.NoPen)
-        if looks_at_screen:
-            bar = QRectF(screen.x() - SCREEN_WIDTH / 2, screen.y() - 2, SCREEN_WIDTH, 5)
-            painter.fillPath(rounded(bar, 2), QColor(scheme.SECONDARY))
-        self._paint_person(painter, 0 if looks_at_screen else self._view.bearing)
+        self._paint_person(painter, 0 if is_from_side else self._view.bearing)
         self._paint_camera(painter)
 
     def _place(self, angle: float, away: float) -> QPointF:

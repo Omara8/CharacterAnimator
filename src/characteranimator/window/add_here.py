@@ -3,11 +3,11 @@
 from pathlib import Path
 
 from PySide6.QtCore import Signal
-from PySide6.QtWidgets import QFileDialog, QWidget
+from PySide6.QtWidgets import QWidget
 
 from characteranimator.app.characters import Character, CharacterLibrary
 from characteranimator.window.background import Background
-from characteranimator.window.character_adding import MODEL_SUFFIX, model_drop
+from characteranimator.window.character_adding import choose_character, model_drop
 from characteranimator.window.folding import Notice
 from characteranimator.window.guide_dialog import show_character_guide
 from characteranimator.window.material.buttons import Look
@@ -44,11 +44,8 @@ class AddHere(QWidget):
         self._background.run(lambda: self._characters.add_model(file), self._end, self._fail)
 
     def _browse(self) -> None:
-        chosen, _ = QFileDialog.getOpenFileName(
-            self, "Choose a 3D character", filter=f"3D characters (*{MODEL_SUFFIX})"
-        )
-        if chosen:
-            self.add(Path(chosen))
+        if chosen := choose_character(self):
+            self.add(chosen)
 
     def _end(self, character: Character) -> None:
         self._drop.setEnabled(True)

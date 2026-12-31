@@ -8,6 +8,7 @@ from pathlib import Path
 from characteranimator.ai_folder import AiFolder, ai_folder
 from characteranimator.app.errors import AppError
 from characteranimator.app.settings_store import SettingsStore
+from characteranimator.app.voice_library import VoiceLibrary
 from characteranimator.config import VoiceSettings, tool_paths
 from characteranimator.core.temporary import temporary_file
 from characteranimator.core.tools import ToolPathError, locate
@@ -41,6 +42,7 @@ class VoiceOffer:
 
 class VoiceService:
     def __init__(self, engine: VoiceEngine, settings: SettingsStore, project_root: Path):
+        self.library = VoiceLibrary(project_root)
         self._engine = engine
         self._settings = settings
         self._project_root = project_root

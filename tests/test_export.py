@@ -280,8 +280,8 @@ def test_open_project_mode_uses_new_tracks_of_the_open_timeline(tmp_path, open_t
         "audio": ["A1", "My Video"],
     }
     assert open_timeline.placed == [
-        {"mediaPoolItem": "avatar.mov", "trackIndex": 3, "recordFrame": 216000},
-        {"mediaPoolItem": "voice.wav", "trackIndex": 2, "recordFrame": 216000},
+        {"mediaPoolItem": "avatar.mov", "trackIndex": 3, "recordFrame": 216000, "mediaType": 1},
+        {"mediaPoolItem": "voice.wav", "trackIndex": 2, "recordFrame": 216000, "mediaType": 2},
     ]
 
 

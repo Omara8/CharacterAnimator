@@ -6,6 +6,7 @@ from pathlib import Path
 from PySide6.QtWidgets import QLabel, QWidget
 
 from characteranimator.window.file_drop import FileDrop
+from characteranimator.window.file_picking import choose_file
 from characteranimator.window.icons import Drawing, picture
 from characteranimator.window.material import scheme
 from characteranimator.window.material.buttons import Look
@@ -17,6 +18,10 @@ MODEL_SUFFIX = ".glb"
 SHEET_WIDTH = 520
 DROP_HEIGHT = 200
 SIGN = 24
+
+
+def choose_character(parent: QWidget) -> Path | None:
+    return choose_file(parent, "Choose a 3D character", f"3D characters (*{MODEL_SUFFIX})")
 
 
 def model_drop(browse: Callable[[], object]) -> FileDrop:

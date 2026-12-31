@@ -2,6 +2,8 @@
 
 from pydantic import BaseModel, ConfigDict
 
+CREDITS_FILE = "character.json"
+
 
 class Credits(BaseModel):
     """The content of character.json. Anything else in the file is kept."""
@@ -12,6 +14,7 @@ class Credits(BaseModel):
     author: str = ""
     licence: str = ""
     source: str = ""  # usually the web address the character came from
+    voice: str | None = None  # the id of the character's default voice
 
 
 def credits_text(credits: Credits) -> str:

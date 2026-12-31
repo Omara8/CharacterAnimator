@@ -25,6 +25,7 @@ from characteranimator.window.material.dialogs import Dialog
 from characteranimator.window.material.page_stack import PageStack
 from characteranimator.window.restore_dialog import RestoreDialog
 from characteranimator.window.window_size import TITLE_BAR, fit_to_screen
+from people import Person, write_person
 from reachable import assert_reachable, settle
 from test_launch import app, live, page  # noqa: F401
 
@@ -69,6 +70,23 @@ def test_every_step_of_a_video(app, window):  # noqa: F811
         assert_reachable(window, name)
 
 
+def test_every_step_of_a_video_with_several_characters(app, window, tmp_path):  # noqa: F811
+    person = write_person(tmp_path / "ada.glb", Person())
+    names = ("Ada", "Ben", "Bartholomew Maximilian of the Seven Northern Mountains")
+    ids = [app._services.characters.add_model(person, name).id for name in names]
+    app._services.layered.create("many", ids)
+    videos = page(app, "Videos")
+    window.open_screen(window.screens[0])
+    videos._open("many")
+    for name, tab in videos._layered._named.items():
+        videos._layered.show_tab(tab)
+        assert_reachable(window, f"Layers, {name}")
+    script = videos._layered._named["Script"]
+    videos._layered.show_tab(script)
+    script._ways.picked.emit("apart")
+    assert_reachable(window, "Layers, a script for each")
+
+
 def test_live_while_it_runs(app, live, window):  # noqa: F811
     window.open_screen(next(each for each in window.screens if each.title == "Live"))
     live.start("ada")
@@ -90,7 +108,7 @@ def test_a_new_character_can_be_saved(app, window, tmp_path):  # noqa: F811
     portrait = Image.new("RGBA", (300, 300))
     characters._check.show_character(NewCharacter(file, problems, portrait))
     characters._views.show_page(characters._check)
-    assert characters._check._add_and_use.isVisible()
+    assert characters._check._add.isVisible()
     assert_reachable(window, "Checking a new character")
 
 

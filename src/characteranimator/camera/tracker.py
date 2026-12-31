@@ -8,6 +8,7 @@ from types import ModuleType
 
 import numpy as np
 
+from characteranimator.camera.head import angles_of
 from characteranimator.camera.pictures import turned
 from characteranimator.camera.seen import FaceSeen
 
@@ -66,21 +67,7 @@ def face_seen(result: object, at: float) -> FaceSeen | None:
         for shape in result.face_blendshapes[0]
         if shape.category_name != NEUTRAL
     }
-    return FaceSeen(at, shapes, *head_angles(result.facial_transformation_matrixes[0]))
-
-
-def head_angles(matrix: np.ndarray) -> tuple[float, float, float]:
-    """Turn, nod and tilt, in radians and with the signs of FaceSeen.
-
-    The matrix places a face that looks at the camera: x is to the right in the picture, y up and
-    z towards the camera. It is read as a tilt about z, then a nod about x, then a turn about y.
-    """
-    axes = np.asarray(matrix, float)[:3, :3]
-    across, up, ahead = (axes / np.linalg.norm(axes, axis=0)).T
-    turn = math.atan2(ahead[0], ahead[2])
-    nod = math.atan2(-ahead[1], math.hypot(ahead[0], ahead[2]))
-    tilt = math.atan2(-across[1], up[1])
-    return turn, nod, tilt
+    return FaceSeen(at, shapes, *angles_of(result.facial_transformation_matrixes[0]))
 
 
 class Upright:

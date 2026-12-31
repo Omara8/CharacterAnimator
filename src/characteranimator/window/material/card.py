@@ -67,7 +67,7 @@ class Card(QFrame):
         super().__init__()
         self._look = look
         self._chosen = False
-        self._line = Motion(self, lambda _value: self.update(), Speed.SHORT)
+        self._border = Motion(self, lambda _value: self.update(), Speed.SHORT)
         if layout:
             layout.setContentsMargins(MARGIN, MARGIN, MARGIN, MARGIN)
             self.setLayout(layout)
@@ -78,15 +78,15 @@ class Card(QFrame):
 
     def set_chosen(self, chosen: bool) -> None:
         self._chosen = chosen
-        self._line.glide_to(float(chosen))
+        self._border.glide_to(float(chosen))
 
     def paintEvent(self, _event: QPaintEvent) -> None:
         painter = smooth_painter(self)
         painter.fillPath(self._shape(), QColor(GROUNDS[self._look]))
         if self._look == "outlined":
             painter.strokePath(self._shape(0.5), QPen(QColor(scheme.OUTLINE_VARIANT), 1))
-        if self._line.now:
-            line = QPen(tint(scheme.PRIMARY, self._line.now), CHOSEN_LINE)
+        if self._border.now:
+            line = QPen(tint(scheme.PRIMARY, self._border.now), CHOSEN_LINE)
             painter.strokePath(self._shape(CHOSEN_LINE / 2), line)
 
     def _shape(self, inset: float = 0) -> QPainterPath:

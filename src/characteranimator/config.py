@@ -157,6 +157,19 @@ def voice_settings(config: dict) -> VoiceSettings:
     return VoiceSettings.model_validate(config.get("voice") or {})
 
 
+class SoundSettings(BaseModel):
+    """The `sound:` section of config.yaml: what happens to the finished voice of a video."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    preset: str | None = None  # the id of a voice preset; None = the voice as it is
+    inside: bool = False  # a see-through video also carries the voice; else it is only beside it
+
+
+def sound_settings(config: dict) -> SoundSettings:
+    return SoundSettings.model_validate(config.get("sound") or {})
+
+
 class SpeechSettings(BaseModel):
     """The `speech:` section of config.yaml: how a recording is turned into words and times."""
 
@@ -235,7 +248,36 @@ class ViewSettings(CameraPlace):
 class LiveViewSettings(ViewSettings):
     """The `live_view:` section of config.yaml."""
 
-    body: Literal["full", "torso"] = "torso"
+    body: Literal["full", "torso", "shoulders"] = "torso"
+    # While a camera films the user, the character's camera stands where that one does.
+    from_my_camera: bool = True
+
+    def filmed_from(self, angle: float, height: float) -> "FilmedLikeUser":
+        """The same view from the place of the user's camera, in degrees. The character looks
+        ahead, not at it."""
+        place = {"camera_angle": angle, "camera_height": height, "looks_at": "screen"}
+        return FilmedLikeUser.model_construct(**self.model_dump() | place)
+
+
+class FilmedLikeUser(LiveViewSettings):
+    """A view from exactly the place of the user's camera, also when that is nearly in front."""
+
+    @property
+    def bearing(self) -> float:
+        return self.camera_angle
+
+
+CENTERED = {"camera_angle": 0, "camera_height": 0, "looks_at": "camera"}
+
+
+def with_camera_choice(changes: dict[str, object]) -> dict[str, object]:
+    """Changes of `live_view:` with what follows from them: the user's camera counts until a place
+    is chosen by hand, and without such a camera the view is centered."""
+    if changes.get("from_my_camera"):
+        return CENTERED | changes
+    if changes.keys() & CENTERED.keys():
+        return {"from_my_camera": False} | changes
+    return changes
 
 
 class PerformanceSettings(ViewSettings):

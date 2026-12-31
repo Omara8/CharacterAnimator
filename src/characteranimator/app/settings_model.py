@@ -6,6 +6,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from pydantic_core import ErrorDetails
 
+from characteranimator.app.hotkey_settings import HotkeySettings
 from characteranimator.config import (
     CameraPlace,
     DirectorSettings,
@@ -13,9 +14,11 @@ from characteranimator.config import (
     LiveViewSettings,
     OutputSettings,
     PerformanceSettings,
+    SoundSettings,
     SpeechSettings,
     VoiceSettings,
 )
+from characteranimator.sound.effects import VoicePreset
 
 
 class VideoSettings(BaseModel):
@@ -27,6 +30,7 @@ class VideoSettings(BaseModel):
     director: DirectorSettings = DirectorSettings()
     export: ExportSettings = ExportSettings()
     voice: VoiceSettings = VoiceSettings()
+    sound: SoundSettings = SoundSettings()
     speech: SpeechSettings = SpeechSettings()
     performance: PerformanceSettings = PerformanceSettings()
 
@@ -40,6 +44,10 @@ class AppSettings(VideoSettings):
     videos_folder: str | None = None
     ai_folder: str | None = None  # the voice engine, and the models that speak and listen
     puppet: str | None = None  # the character used when a video does not name one
+    voice_presets: dict[str, VoicePreset] = {}  # the user's own, and ready-made ones they tuned
+    hotkeys: HotkeySettings = HotkeySettings()
+    live_character: str | None = None  # by id; none means the usual one
+    live_preset: str | None = None  # the id of a voice preset; none means the normal voice
     live_recording: str | None = None  # the last one played on the Live screen
     live_microphone: str | None = None  # by name; none means the one Windows uses
     live_camera: Literal["nothing", "webcam", "phone"] = "nothing"  # what drives the live face
@@ -50,6 +58,11 @@ class AppSettings(VideoSettings):
     cameras: dict[str, CameraPlace] = {}  # the places the user saved, by name
     live_view: LiveViewSettings = LiveViewSettings()
     first_start_done: bool = False  # the welcome screens are shown until this is true
+
+    @property
+    def character_for_live(self) -> str | None:
+        """The one chosen for Live, else the one that videos use."""
+        return self.live_character or self.puppet
 
 
 PLAIN_NAMES = {

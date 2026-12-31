@@ -49,8 +49,9 @@ Name: "{autoprograms}\CharacterAnimator"; Filename: "{app}\CharacterAnimator.exe
 Name: "{autodesktop}\CharacterAnimator"; Filename: "{app}\CharacterAnimator.exe"; Tasks: desktopicon
 
 [Registry]
-; Written by the app when the live character may start together with Windows.
+; Written by the app when the live character or the hotkeys may start together with Windows.
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "CharacterAnimator Live"; Flags: dontcreatekey uninsdeletevalue
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "CharacterAnimator Hotkeys"; Flags: dontcreatekey uninsdeletevalue
 
 [Run]
 Filename: "{app}\CharacterAnimator.exe"; Description: "{cm:LaunchProgram,CharacterAnimator}"; Flags: nowait postinstall skipifsilent
@@ -60,7 +61,8 @@ Filename: "{app}\CharacterAnimator.exe"; Description: "{cm:LaunchProgram,Charact
 ConfirmUninstall=Remove %1 from this PC?%n%nYour videos, characters, settings and downloaded AI models stay.
 
 [Code]
-{ The live character has no window that Windows could close, so it is told to end. }
+{ The live character and the hotkeys have no window that Windows could close, so they are told
+  to end. }
 procedure StopLiveCharacter;
 var
   Command: String;
@@ -70,6 +72,7 @@ begin
   if FileExists(Command) then
   begin
     Exec(Command, 'live unfollow', '', SW_HIDE, ewWaitUntilTerminated, ExitCode);
+    Exec(Command, 'live nokeys', '', SW_HIDE, ewWaitUntilTerminated, ExitCode);
     Exec(Command, 'live quit', '', SW_HIDE, ewWaitUntilTerminated, ExitCode);
     Sleep(2000);
   end;

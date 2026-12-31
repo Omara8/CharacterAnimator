@@ -587,8 +587,13 @@ def test_face_tracking_put_there_by_hand_is_ready(camera_parts, models):
         (folder / "helper" / package).mkdir(parents=True)
         (folder / "helper" / package / "__init__.py").touch()
     assert state_of(camera_parts, "mediapipe-face") is State.INCOMPLETE
-    with open(folder / "face_landmarker.task", "wb") as model:
-        model.truncate(3_758_596)
+    for name, size in (
+        ("face_landmarker.task", 3_758_596),
+        ("pose_landmarker_lite.task", 5_777_746),
+        ("hand_landmarker.task", 7_819_105),
+    ):
+        with open(folder / name, "wb") as model:
+            model.truncate(size)
     assert state_of(camera_parts, "mediapipe-face") is State.READY
 
 

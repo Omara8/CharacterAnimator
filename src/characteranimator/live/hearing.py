@@ -10,6 +10,7 @@ import numpy as np
 
 WINDOW_S = 0.046  # the newest bit of sound that is looked at
 LOUD_IN_S, LOUD_OUT_S = 0.4, 12.0  # how fast it gets used to a louder and to a softer voice
+MISSED_OUT_S = 3.0  # the same for a voice that a loud noise before it made too soft to notice
 # While nobody speaks it hardly forgets the voice. Otherwise soft sounds, such as what leaks from
 # headphones into the microphone, would soon be taken for a soft voice.
 QUIET_OUT_S = 600.0
@@ -57,13 +58,16 @@ class Ear:
 
     def _level(self) -> float:
         strength = float(np.sqrt(np.mean(self._latest**2)))
-        if strength > self._loud:
-            seconds = LOUD_IN_S
-        else:
-            seconds = LOUD_OUT_S if _loudness(strength, self._loud) >= CLOSED_BELOW else QUIET_OUT_S
+        seconds = LOUD_IN_S if strength > self._loud else self._forgets_in(strength)
         self._loud += (strength - self._loud) * (1 - np.exp(-1 / self._fps / seconds))
         self._loud = max(self._loud, QUIETEST_VOICE)
         return _loudness(strength, self._loud)
+
+    def _forgets_in(self, strength: float) -> float:
+        """How slowly it gets used to a sound that is softer than the voice so far."""
+        if _loudness(strength, self._loud) >= CLOSED_BELOW:
+            return LOUD_OUT_S
+        return MISSED_OUT_S if strength >= QUIETEST_VOICE else QUIET_OUT_S
 
     def _is_stressed(self, level: float) -> bool:
         self._since_stress += 1 / self._fps

@@ -79,14 +79,14 @@ ABOUT = {
         required=True,
     ),
     "mediapipe-face": About(
-        "Face tracking",
-        "Lets the live character copy your face from a webcam or a phone.",
+        "Camera tracking",
+        "Lets the live character copy your face, body and hands from a webcam or a phone.",
         "Free for any use (Apache 2.0).",
         only_live=True,
     ),
     "phone-camera": About(
         "Phone camera (scrcpy)",
-        "Makes an Android phone on a USB cable the camera for your face.",
+        "Makes an Android phone on a USB cable the camera that films you.",
         "Free for any use (Apache 2.0).",
         needs=("mediapipe-face",),
         only_live=True,

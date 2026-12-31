@@ -47,6 +47,7 @@ class VideoLine(ClickCard):
 
     def __init__(self, video: VideoSummary):
         super().__init__()
+        self._making = ""
         self._still = Still()
         self._name = ShortText("", Type.TITLE_MEDIUM)
         self._note = ShortText("", Type.BODY, scheme.ON_SURFACE_VARIANT)
@@ -83,12 +84,24 @@ class VideoLine(ClickCard):
         self._name.set_words(video.name)
         self._note.set_words(note)
         self._length.setText(length)
-        self._status.show_words(video.progress.value, TONES[video.progress])
+        self._show_status()
         self._play.setVisible(video.finished_file is not None)
         if video.finished_file is None:
             self._still.clear()
         self.setAccessibleName(video.name)
         self.setAccessibleDescription(f"{video.progress.value}. {note}. Length {length}")
+
+    def show_making(self, words: str) -> None:
+        """Which part of it is being made now, instead of how far it is. Empty when none is."""
+        if words != self._making:
+            self._making = words
+            self._show_status()
+
+    def _show_status(self) -> None:
+        if self._making:
+            self._status.show_words(self._making, Tone.ACTIVE)
+        else:
+            self._status.show_words(self.video.progress.value, TONES[self.video.progress])
 
     def show_still(self, file: Path) -> None:
         self._still.show_file(file)

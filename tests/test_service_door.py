@@ -12,6 +12,8 @@ import pytest
 from characteranimator.app.errors import AppError
 from characteranimator.service.client import (
     HOST,
+    PORT,
+    VOICE_PAGE,
     CharacterName,
     Listening,
     LiveChoices,
@@ -61,6 +63,15 @@ class FakeControls:
     def listen(self, to, name):
         self.asked.append(("listen", to, name))
 
+    def use_preset(self, preset_id):
+        self.asked.append(("preset", preset_id))
+
+    def mute(self, muted):
+        self.asked.append(("mute", muted))
+
+    def voice(self):
+        yield from (b"one", b"two")
+
     def watch(self, to, name):
         self.asked.append(("watch", to, name))
 
@@ -72,9 +83,6 @@ class FakeControls:
 
     def change_view(self, /, **changes):
         self.asked.append(("view", changes))
-
-    def match_camera(self):
-        self.asked.append(("match",))
 
     def camera_picture(self):
         return self.jpeg
@@ -150,7 +158,8 @@ def test_the_client_and_the_door_understand_each_other(client, controls):
     client.follow_face(False, 1.5)
     client.look_straight()
     client.change_view(camera_angle=30, microphone=True)
-    client.match_camera()
+    client.use_preset("giant")
+    client.mute(True)
     assert controls.asked == [
         ("move", "wave"),
         ("mood", "happy"),
@@ -164,7 +173,8 @@ def test_the_client_and_the_door_understand_each_other(client, controls):
         ("follow", False, 1.5),
         ("straight",),
         ("view", {"camera_angle": 30, "microphone": True}),
-        ("match",),
+        ("preset", "giant"),
+        ("mute", True),
     ]
 
 
@@ -236,6 +246,8 @@ def test_a_refused_wish_reaches_the_caller_in_plain_words(client):
         ("/listen", b'{"to": "microphone", "name": []}'),
         ("/show", b'{"shown": "yes"}'),
         ("/show", b'{"shown": 1}'),
+        ("/preset", b"{}"),
+        ("/mute", b'{"muted": "yes"}'),
         ("/watch", b'{"name": "Cam"}'),
         ("/follow", b'{"mirror": true}'),
         ("/follow", b'{"mirror": true, "strength": true}'),
@@ -276,15 +288,37 @@ def test_unknown_places_and_methods_are_refused_as_json(door, controls, method, 
         {"Origin": "https://example.com"},
         {"Origin": "null"},
         {"Origin": "http://127.0.0.1:39170"},
+        {"Sec-Fetch-Site": "cross-site"},
+        {"Sec-Fetch-Site": "same-site"},
         {"Host": "example.com"},
         {"Host": "127.0.0.1.example.com:39170"},
         {"Host": ""},
     ],
 )
-@pytest.mark.parametrize(("method", "path"), [("GET", "/state"), ("POST", "/quit")])
+@pytest.mark.parametrize(
+    ("method", "path"), [("GET", "/state"), ("GET", "/voice/sound"), ("POST", "/quit")]
+)
 def test_web_pages_cannot_come_in(door, controls, headers, method, path):
     assert ask(door, method, path, headers=headers)[0] == 403
     assert not controls.asked
+
+
+def test_the_voice_goes_on_until_it_ends_and_has_no_length(door):
+    request = b"GET /voice/sound HTTP/1.1\r\nHost: localhost\r\nSec-Fetch-Site: same-origin\r\n\r\n"
+    head, _, sound = ask_raw(door, request).partition(b"\r\n\r\n")
+    assert b" 200 " in head and b"Content-Length" not in head
+    assert sound == b"onetwo"
+
+
+def test_the_page_with_the_voice_may_be_opened_from_a_file(door):
+    request = b"GET /voice HTTP/1.1\r\nHost: localhost\r\nSec-Fetch-Site: cross-site\r\n\r\n"
+    head, _, page = ask_raw(door, request).partition(b"\r\n\r\n")
+    assert b"text/html" in head
+    assert page == VOICE_PAGE.read_bytes()
+
+
+def test_the_page_with_the_voice_knows_where_the_service_is():
+    assert f"http://{HOST}:{PORT}/voice" in VOICE_PAGE.read_text(encoding="utf-8")
 
 
 def test_two_hosts_or_none_are_refused(door):

@@ -1,5 +1,6 @@
 """How the video looks: the camera, the background, and how the character moves about."""
 
+from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QWidget
 
 from characteranimator.app.camera_library import CameraLibrary
@@ -20,6 +21,8 @@ SLIDER_WIDEST = 400
 
 class StyleTab(QWidget):
     """Every choice is saved for this video as soon as it is made."""
+
+    changed = Signal()
 
     def __init__(self, choices: VideoChoices, characters: CharacterLibrary, cameras: CameraLibrary):
         super().__init__()
@@ -45,6 +48,10 @@ class StyleTab(QWidget):
         )
         self._look.changed.connect(self._change)
         fill_page(self, self._look)
+
+    def take_from(self, choices: VideoChoices) -> None:
+        """Another place to keep the choices in, such as the layers of a video."""
+        self._choices = choices
 
     def open_video(self, video: str) -> None:
         self._video = video
@@ -74,6 +81,7 @@ class StyleTab(QWidget):
         for key, value in changes.items():
             self._choices.change(self._video, key, value)
         self._refresh()
+        self.changed.emit()
 
     def _save_roam(self) -> None:
         self._change({"performance.roam": self._roam.value() / ROAM_STEPS})

@@ -1,4 +1,4 @@
-"""Which character new videos get, and what removing one means for the videos that use it."""
+"""Which character a video without its own choice gets, and what removing one means for videos."""
 
 from pathlib import Path
 
@@ -6,6 +6,7 @@ from characteranimator.app.characters import CharacterLibrary
 from characteranimator.app.errors import AppError
 from characteranimator.app.jobs import JobRunner
 from characteranimator.app.settings_store import SettingsStore
+from characteranimator.app.video_parts import parts_of
 from characteranimator.app.videos import VideoLibrary
 
 SETTING = "puppet"
@@ -26,19 +27,26 @@ class CharacterChoice:
 
     @property
     def current(self) -> str | None:
+        """The character of every video that names none."""
         return self._settings.value(SETTING)
 
     def use(self, character_id: str) -> None:
         self._settings.change(SETTING, self._characters.get(character_id).id)
 
-    def videos_using(self, character_id: str) -> list[str]:
-        """Videos that name this character, or name none while it is the current one."""
+    def videos_by_character(self) -> dict[str, list[str]]:
+        """The videos of each character that has any, those that go by `current` as well."""
         current = self.current
-        return [
-            name
-            for name, chosen in self._videos.characters().items()
-            if (chosen or current) == character_id
-        ]
+        found: dict[str, list[str]] = {}
+        for part in parts_of(self._videos):
+            character = part.details.character or current
+            if character:
+                names = found.setdefault(character, [])
+                if part.video not in names:
+                    names.append(part.video)
+        return found
+
+    def videos_using(self, character_id: str) -> list[str]:
+        return self.videos_by_character().get(character_id, [])
 
     def refuse_while_in_use(self, character_id: str) -> None:
         """Raises AppError while one of its videos is being made."""

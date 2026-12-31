@@ -13,7 +13,7 @@ from characteranimator.app.errors import AppError
 from characteranimator.app.settings_store import SettingsStore
 from characteranimator.camera.phone import PhoneCamera
 from characteranimator.camera.pictures import Camera
-from characteranimator.camera.seen import FaceSeen
+from characteranimator.camera.seen import BodySeen, FaceSeen
 from characteranimator.camera.watcher import Watcher
 from characteranimator.config import tool_paths
 from characteranimator.core.tools import ToolPathError, locate
@@ -86,9 +86,20 @@ class Eyes:
             self._thread.join(seconds)
 
     @property
+    def is_open(self) -> bool:
+        """Whether a camera is there and gives pictures."""
+        camera = self._current()
+        return camera is not None and camera.watcher.picture is not None and not self.problem
+
+    @property
     def seen(self) -> FaceSeen | None:
         camera = self._current()
         return camera.watcher.seen if camera else None
+
+    @property
+    def body(self) -> BodySeen | None:
+        camera = self._current()
+        return camera.watcher.body if camera else None
 
     @property
     def picture(self) -> bytes | None:

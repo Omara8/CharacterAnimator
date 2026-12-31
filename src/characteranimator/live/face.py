@@ -1,6 +1,7 @@
 """The face of a live character: mouth, mood, brows, blinks and glances, one frame at a time.
 
-All of it is automatic until a camera sees a face, which then takes over everything but speech.
+All of it is automatic until a camera sees a face, which then takes over. The mouth goes as far as
+the camera or the voice says, whichever is more.
 """
 
 from collections.abc import Iterable, Mapping
@@ -33,6 +34,7 @@ from characteranimator.performance.moods import CALM, MOODS
 LETTERS = (SILENT, *MOUTH_SIZE)
 MOUTH_S = 0.035
 TINY_JUMP_S, GLANCE_GAP_S, GLANCE_S = (0.5, 1.7), (4.0, 9.0), (0.5, 0.95)
+LOWER_LIP = 0.45  # how far it goes down at least with a mouth that is fully open
 MOOD_BESIDE_CAMERA = 0.3  # of a mood is left when the camera shows the face
 # For a model without the shape on the left: another one that comes close, and how much of it.
 STAND_INS = {
@@ -84,7 +86,7 @@ class LiveFace:
         }
         opened = min(1.0, openness(mouth))
         asked = {f"mouth_{letter}": amount for letter, amount in mouth.items()}
-        followed = self.camera.step(seen, float(shares[0]), opened)
+        followed = self.camera.step(seen, opened)
         mood_share = 1 - (1 - MOOD_BESIDE_CAMERA) * followed.share
         strengths = self._strengths.step(self._mood_goal()) * mood_share
         for mood, strength in zip(MOODS, strengths.tolist(), strict=True):
@@ -96,15 +98,19 @@ class LiveFace:
         self._blink(asked, now, followed)
         shapes = self._fit.shapes(asked)
         if followed.share:
-            self._add_followed(shapes, followed)
+            self._add_followed(shapes, followed, max(opened, followed.opened))
         return FaceNow(shapes, gaze, max(opened, followed.opened), followed)
 
-    def _add_followed(self, shapes: dict[str, float], followed: Followed) -> None:
+    def _add_followed(self, shapes: dict[str, float], followed: Followed, opened: float) -> None:
         amounts = dict(followed.shapes)
+        for name in both_sides("mouthLowerDown*"):
+            amounts[name] = max(amounts[name], LOWER_LIP * opened * followed.share)
         for name in filter(moves_the_lids, amounts):
             amounts[name] *= 1 - followed.blinks[_blink_beside(name)]
         for name, amount in self._fit_followed.shapes(amounts).items():
-            shapes[name] = min(1.0, shapes.get(name, 0.0) + amount)
+            own = shapes.get(name, 0.0)
+            is_mouth = name.startswith(("mouth", "jaw"))
+            shapes[name] = max(own, amount) if is_mouth else min(1.0, own + amount)
 
     def _mood_goal(self) -> np.ndarray:
         return np.array([float(mood == self._mood) for mood in MOODS])

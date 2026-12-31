@@ -1,4 +1,5 @@
-# Removes what install.ps1 made: the app's Python folder and its shortcuts. Nothing else.
+# Removes what install.ps1 made: the app's Python folder and its shortcuts, and what the app told
+# Windows to start. Nothing else.
 param(
     [string]$Project = (Split-Path -Parent $PSScriptRoot),
     [string[]]$ShortcutFolders = @(
@@ -21,6 +22,18 @@ function Get-OwnShortcuts([string]$Environment) {
     }
 }
 
+# What Windows starts from this copy of the app at every sign-in.
+$StartKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+function Remove-OwnStarts([string]$Environment) {
+    foreach ($name in 'CharacterAnimator Live', 'CharacterAnimator Hotkeys') {
+        $command = (Get-Item -LiteralPath $StartKey).GetValue($name)
+        if ($command -and $command.StartsWith(
+                "`"$Environment\", [StringComparison]::OrdinalIgnoreCase)) {
+            Remove-ItemProperty -LiteralPath $StartKey -Name $name
+        }
+    }
+}
+
 function Uninstall-App {
     Assert-IsProject $Project
     $environment = Join-Path $Project '.venv'
@@ -40,6 +53,7 @@ function Uninstall-App {
         if (Test-Path -LiteralPath $item -PathType Container) { [IO.Directory]::Delete($item, $true) }
         else { [IO.File]::Delete($item) }
     }
+    Remove-OwnStarts $environment
     Write-Host 'Done. Delete this folder too if you want nothing left of the app.'
 }
 

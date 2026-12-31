@@ -8,7 +8,7 @@ from characteranimator.core.stage import Stage, StageContext, StageError, StageR
 from characteranimator.export import resolve
 from characteranimator.export.fcpxml import build_fcpxml
 from characteranimator.figure.backdrop import Backdrop
-from characteranimator.stages.common import find_tool, run_ffmpeg
+from characteranimator.stages.common import find_tool, finished_sound, run_ffmpeg
 
 TIMELINE_FILE = "timeline.fcpxml"
 FINISHED_FILE = "video.mp4"
@@ -39,7 +39,7 @@ class Exporter(Stage):
             return self._lay_on(backdrop, context)
         settings = export_settings(context.config)
         output = output_settings(context.config)
-        voice = context.video_dir / "voice.wav"
+        voice = finished_sound(context.video_dir)
         info = soundfile.info(voice)
         name = settings.project_name or context.video_dir.name
         timeline = context.video_dir / TIMELINE_FILE
@@ -75,7 +75,7 @@ class Exporter(Stage):
 
     def _lay_on(self, backdrop: Backdrop, context: StageContext) -> StageResult:
         output = output_settings(context.config)
-        voice = context.video_dir / "voice.wav"
+        voice = finished_sound(context.video_dir)
         arguments = plain_colour_arguments(
             context.video_dir / "avatar.mov",
             voice,
@@ -95,5 +95,5 @@ class Exporter(Stage):
         metrics["resolve_edition"] = resolve.edition(app)
         if mode == "resolve-new":
             return resolve.import_into_new_project(app, name, context.video_dir / TIMELINE_FILE)
-        avatar, voice = context.video_dir / "avatar.mov", context.video_dir / "voice.wav"
+        avatar, voice = context.video_dir / "avatar.mov", finished_sound(context.video_dir)
         return resolve.add_to_open_timeline(app, name, avatar, voice)

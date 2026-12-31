@@ -1,6 +1,6 @@
 """The list of characters, or the invitation to add the first one."""
 
-from collections.abc import Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal
@@ -8,12 +8,15 @@ from PySide6.QtGui import QImage
 from PySide6.QtWidgets import QWidget
 
 from characteranimator.app.characters import Character
+from characteranimator.app.voice_library import VoiceLibrary
 from characteranimator.window.card_grid import CardGrid
 from characteranimator.window.character_adding import MODEL_SUFFIX, model_drop
 from characteranimator.window.character_card import CharacterCard
 from characteranimator.window.drop_veil import DropVeil
+from characteranimator.window.file_drop import FileDrop
 from characteranimator.window.icons import Drawing
 from characteranimator.window.material.buttons import Look
+from characteranimator.window.material.fields import SearchField
 from characteranimator.window.material.scroll import ScrollArea
 from characteranimator.window.widgets import button, column, row, text
 
@@ -21,6 +24,7 @@ NARROWEST_CARD = 220
 GAP = 16
 INVITE_HEIGHT = 320
 INVITE_WIDTH = 840
+WIDEST_SEARCH = 360
 
 
 class CharacterList(QWidget):
@@ -30,40 +34,48 @@ class CharacterList(QWidget):
     make_puppet = Signal()
     guide = Signal()
     deleted = Signal()
-    use = Signal(Character)
+    voice_picked = Signal(Character, object)  # the id of a voice, or None
     rename = Signal(Character)
     remove = Signal(Character)
     edit_joints = Signal(Character)
 
-    def __init__(self):
+    def __init__(self, voices: VoiceLibrary, characters_with: Callable[[str], list[Character]]):
+        """`characters_with` gives those whose default voice is the one with that id."""
         super().__init__()
-        self._shown: list[tuple[Character, bool]] | None = None
+        self._voices = voices
+        self._characters_with = characters_with
+        self._shown: list[tuple[Character, int]] | None = None
         self._cards: dict[str, CharacterCard] = {}
         self.grid = CardGrid(NARROWEST_CARD, GAP)
-        cards = column()
+        self._drop = self._drop_place()
+        self._search = SearchField("Search your characters")
+        self._search.setMaximumWidth(WIDEST_SEARCH)
+        self._search.changed.connect(lambda _words: self._filter())
+        self._none_found = text("No character has that in its name", "muted")
+        cards = column(self._none_found, gap=16)
         cards.addLayout(self.grid)
+        guide = button("How to make your own character", self.guide.emit, Look.TEXT)
+        cards.addLayout(row(guide, None))
         cards.addStretch(1)
         self._everyone = ScrollArea(cards)
         self._invitation = self._invite()
         self._add = button("Add a character", self.add.emit, Look.FILLED, Drawing.PLUS)
         layout = column(gap=16)
-        layout.addLayout(
-            row(
-                None,
-                button("How to make your own character", self.guide.emit, Look.TEXT),
-                button("Deleted", self.deleted.emit, Look.TEXT),
-                self._add,
-                gap=4,
-            )
-        )
+        deleted = button("Deleted", self.deleted.emit, Look.TEXT, Drawing.TRASH)
+        top = row(self._search, None, deleted, self._add, gap=8)
+        top.setStretch(0, 1)
+        layout.addLayout(top)
         layout.addWidget(self._everyone, 1)
         layout.addWidget(self._invitation, 1)
         self.setLayout(layout)
         veil = DropVeil(self, "Drop the file to add this character", _models_in)
         veil.dropped.connect(lambda files: self.dropped.emit(files[0]))
 
-    def show_characters(self, characters: Sequence[Character], current: str | None) -> None:
-        shown = [(character, character.id == current) for character in characters]
+    def show_characters(
+        self, characters: Sequence[Character], videos: Mapping[str, Sequence[str]]
+    ) -> None:
+        """`videos` are the names of the videos each character is in, by its id."""
+        shown = [(character, len(videos.get(character.id, ()))) for character in characters]
         if shown == self._shown:
             return
         self._shown = shown
@@ -71,14 +83,15 @@ class CharacterList(QWidget):
             card = self._cards.pop(gone)
             card.hide()  # it is only thrown away a moment later
             card.deleteLater()
-        for character, in_use in shown:
+        for character, video_count in shown:
             if card := self._cards.get(character.id):
-                card.show_character(character, in_use)
+                card.show_character(character, video_count)
             else:
-                self._cards[character.id] = self._card(character, in_use)
-        self.grid.set_cards([self._cards[character.id] for character in characters])
+                self._cards[character.id] = self._card(character, video_count)
+        self._filter()
         self._everyone.setVisible(bool(characters))
         self._add.setVisible(bool(characters))
+        self._search.setVisible(bool(characters))
         self._invitation.setVisible(not characters)
 
     def card(self, character_id: str) -> CharacterCard | None:
@@ -93,12 +106,36 @@ class CharacterList(QWidget):
         elif card:
             card.portrait.show_failure()
 
-    def _card(self, character: Character, in_use: bool) -> CharacterCard:
-        card = CharacterCard(character, in_use)
-        for name in ("use", "rename", "remove", "edit_joints"):
+    def _filter(self) -> None:
+        """Show the cards with the searched words in their name, and the place for a new one."""
+        wanted = self._search.text().strip().casefold()
+        found = [
+            self._cards[character.id]
+            for character, _count in self._shown or ()
+            if wanted in character.name.casefold()
+        ]
+        self.grid.set_cards([*found, self._drop])
+        for card in self._cards.values():
+            card.setVisible(card in found)
+        self._none_found.setVisible(not found)
+
+    def _card(self, character: Character, video_count: int) -> CharacterCard:
+        card = CharacterCard(character, video_count, self._voices, self._characters_with)
+        card.voice_picked.connect(lambda voice: self.voice_picked.emit(card.character, voice))
+        for name in ("rename", "remove", "edit_joints"):
             asked = getattr(self, name)
             getattr(card, name).connect(lambda asked=asked, card=card: asked.emit(card.character))
         return card
+
+    def _drop_place(self) -> FileDrop:
+        drop = FileDrop(
+            (MODEL_SUFFIX,),
+            "Drop a .glb here",
+            "It is checked before it is added",
+            button("Browse…", self.browse.emit, Look.TEXT),
+        )
+        drop.dropped.connect(self.dropped)
+        return drop
 
     def _invite(self) -> QWidget:
         drop = model_drop(self.browse.emit)

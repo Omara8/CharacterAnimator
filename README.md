@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/icon.png" width="128" alt="The CharacterAnimator icon: half a mask that turns into a voice">
+  <img src="docs/images/icon.png" width="128" alt="The CharacterAnimator icon: someone behind a mask, with a voice signal">
 </p>
 
 <h1 align="center">CharacterAnimator</h1>
@@ -17,6 +17,8 @@
   <a href="https://github.com/Omara8/CharacterAnimator/releases/latest/download/CharacterAnimator-Linux.AppImage"><img src="docs/images/download-linux.svg" height="64" alt="Download for Linux (beta)"></a>
 </p>
 
+<p align="center"><b>Windows</b> is the full version. <b>macOS and Linux are beta</b>, and do not have the live character yet.</p>
+
 <p align="center">Free and open source. The programs are not signed: <a href="#opening-it-the-first-time">how to open them</a>.</p>
 
 <p align="center">
@@ -29,14 +31,17 @@
 1. **Add your character.** Any person with a skeleton, saved as a `.glb` file.
    [What your character needs](#what-your-character-needs)
 2. **Give it words.** Drop in a recording of your voice, or write a script and let the app speak it in a
-   voice copied from a short sound file.
+   voice copied from a short sound file. A voice preset can turn it into a giant, a robot or an old radio.
 3. **Choose how it is filmed.** Full body or torso; from the front or from the side, like a streamer; with a
    still or a moving camera; on a transparent, green or blue background.
 4. **Press Make.** The app hears the words, moves the lips, picks gestures that fit the meaning, and films it.
 
-**A transparent video has no sound of its own.** It is made for editing: the picture is `avatar.mov`, and the
-voice is `voice.wav` in the same folder. The app plays both together; in your video editor, start them at the
-same moment. Green and blue videos are finished videos with the voice inside.
+**Several characters can talk to each other.** Write one script with a name before each line, and say who cuts whom
+off. Every character becomes a layer of its own, ready to be cut together in your video editor.
+[More about it](docs/TECHNICAL.md#several-characters-in-one-video)
+
+**A transparent video is made for editing.** The picture is `avatar.mov`, and the voice is a `.wav` file in the same
+folder; start them at the same moment, or let the app put the sound inside the video. Green and blue videos are finished videos with the voice inside.
 [More about it](docs/TECHNICAL.md#use-the-character-in-your-own-video)
 
 You can take over any moment by writing a mood or a move into the script: `[smug] But honestly? Brilliant.`
@@ -49,18 +54,18 @@ docs/images/script.png, docs/images/style.png and docs/images/finished.png:
 -->
 
 **On Windows there is also a live character.** It talks and moves along with your microphone in Streamlabs
-or OBS. [More about it](docs/TECHNICAL.md#live)
+or OBS, without any AI. Your voice goes there too, with a voice preset if you like, and hotkeys steer it all
+while you play. [More about it](docs/TECHNICAL.md#live)
 
 ### Your face from a camera
 
-The live character can also copy your face: brows, blinks, eyes, smile and head. Your voice still moves the
-mouth and the hands. On the **Live** screen, under **Your face**, choose a webcam or an Android phone:
+The live character can also copy you: face, body, arms, hands and legs, whatever the camera sees. On the **Live** screen, under **Copy me**, choose a webcam or an Android phone:
 
 - **Webcam:** choose it from the list. Nothing else is needed.
 - **Android phone:** any phone with Android 12 or newer, connected with a USB cable. Nothing is installed on
   it. The app shows step by step how to allow the connection.
 
-The app offers the downloads it needs right there: about 14 MB for the face, 1 MB more for a phone, and 8 MB
+The app offers the downloads it needs right there: about 27 MB for the tracking, 1 MB more for a phone, and 8 MB
 if this PC cannot talk to Android phones yet. Your picture stays on your PC and is never recorded.
 [More about it](docs/TECHNICAL.md#your-face-from-a-camera)
 

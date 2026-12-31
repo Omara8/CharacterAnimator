@@ -7,8 +7,8 @@ from characteranimator.character_kind import CharacterKind
 
 
 def usual_character(settings: SettingsStore, characters: CharacterLibrary) -> str:
-    """The one chosen in the settings; the first 3D character when that is a 2D puppet or none."""
-    chosen = settings.effective().puppet
+    """The one chosen for Live; the first 3D character when that is a 2D puppet or none."""
+    chosen = settings.effective().character_for_live
     if chosen and characters.get(chosen).kind is CharacterKind.MODEL:
         return chosen
     for character in characters.all():

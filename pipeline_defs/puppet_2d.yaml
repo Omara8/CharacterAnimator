@@ -37,6 +37,14 @@ stages:
     outputs: [avatar.mov]
     settings: [output]
 
+  # Filming removes sound.wav, so that this step runs again and gives the new film its sound. The film
+  # is not an input: this step changes it itself, and would then never be up to date.
+  - name: sound
+    tool: finished_sound
+    inputs: [voice.wav]
+    outputs: [sound.wav]
+    settings: [sound.inside, voice_effects, performance.background]
+
   - name: export
     tool: exporter
     inputs: [avatar.mov, voice.wav]

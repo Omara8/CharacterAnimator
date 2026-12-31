@@ -46,6 +46,13 @@ class LiveRemote(QObject):
         self._wishes.append(lambda: self._try(wish))
         self._go_on()
 
+    def level(self) -> float:
+        """How loud the voice is now, from 0 to 1. Slow, so only for the background."""
+        try:
+            return self._client.state().level
+        except AppError:
+            return 0
+
     def _look_when_idle(self) -> None:
         if not self._is_busy:
             self._run(self._look)

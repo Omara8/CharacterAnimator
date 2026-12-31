@@ -1,4 +1,4 @@
-"""Asks Streamlabs Desktop, over its own channel on this PC, about its eye and its microphone."""
+"""Asks Streamlabs Desktop, over its own channel on this PC, about its eye."""
 
 import json
 from itertools import count
@@ -15,7 +15,6 @@ NEWS = (
     (COLLECTIONS, "collectionSwitched"),
 )
 CHUNK = 65536
-MIC_AUX = 3  # the place of that input among the sounds that every scene has
 
 
 class StreamlabsGone(Exception):
@@ -53,13 +52,6 @@ class Streamlabs:
         self._eyes = {item["id"]: item["visible"] for item in items if "visible" in item}
         eyes = [item["visible"] for item in items if item.get("sourceId") in ours]
         return any(eyes) if eyes else None
-
-    def microphone(self) -> str | None:
-        """Windows' id of the Mic/Aux input, or "default". None when it is switched off there."""
-        for source in self._ask(SOURCES, "getSources"):
-            if source.get("channel") == MIC_AUX and source["type"] == "wasapi_input_capture":
-                return self._settings(source).get("device_id")
-        return None
 
     def wait_for_change(self) -> None:
         """Returns when an eye may have changed. Moving or resizing an item does not count."""

@@ -8,7 +8,8 @@ from PySide6.QtWidgets import QGridLayout, QWidget
 
 from characteranimator.app.characters import CharacterLibrary
 from characteranimator.app.credits import credits_text
-from characteranimator.app.settings_about import app_version, open_source_parts
+from characteranimator.app.settings_about import open_source_parts
+from characteranimator.version import app_version
 from characteranimator.window.icons import Drawing
 from characteranimator.window.material.snackbar import Snackbar
 from characteranimator.window.settings_parts import card, fill_page, setting_line

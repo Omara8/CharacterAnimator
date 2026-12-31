@@ -14,6 +14,7 @@ from characteranimator.app.files import (
 )
 from characteranimator.app.settings_model import VideoSettings, problems_in
 from characteranimator.app.shelf import Shelf
+from characteranimator.app.sound_shape import sound_seconds
 from characteranimator.app.stage_status import StageStatus
 from characteranimator.app.trash import Deleted
 from characteranimator.app.video_file import (
@@ -42,12 +43,16 @@ class Video:
 
 
 class VideoLibrary:
-    def __init__(self, folder: Path, read_status: StatusReader):
-        self._shelf = Shelf(folder, "video")
+    def __init__(self, folder: Path, read_status: StatusReader, noun: str = "video"):
+        """`noun` is what one of them is called in messages."""
+        self._shelf = Shelf(folder, noun)
         self._read_status = read_status
 
     def all(self) -> list[Video]:
-        return [self.get(name) for name in self._shelf.names()]
+        return [self.get(name) for name in self.names()]
+
+    def names(self) -> list[str]:
+        return self._shelf.names()
 
     def get(self, name: str) -> Video:
         folder = self._shelf.path(name)
@@ -66,10 +71,6 @@ class VideoLibrary:
             stages=stages,
             problem=problem,
         )
-
-    def characters(self) -> dict[str, str | None]:
-        """The character each video names; None when it goes by the general settings."""
-        return {video.name: video.details.character for video in self.all()}
 
     def folder(self, name: str) -> Path:
         return self._shelf.path(name)
@@ -141,6 +142,11 @@ class VideoLibrary:
         target = folder / file_name
         if target.is_file() and target.samefile(sound_file):
             return target
+        if not sound_seconds(sound_file):
+            raise AppError(
+                f"There is no sound in {sound_file.name}, or it is damaged",
+                "Choose another file, or save the recording again as .wav or .mp3",
+            )
         incoming = folder / f".incoming{sound_file.suffix.lower()}"
         copy_file_safely(sound_file, incoming)
         self.remove_recording(name)

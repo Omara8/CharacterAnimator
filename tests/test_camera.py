@@ -29,8 +29,8 @@ from characteranimator.camera.line import (
 from characteranimator.camera.looking import Looker
 from characteranimator.camera.pictures import SIDE, Camera, Pictures, Shot, command
 from characteranimator.camera.seen import FaceSeen
-from characteranimator.camera.tracker import Upright, face_seen, head_angles
-from characteranimator.camera.watcher import Watcher
+from characteranimator.camera.tracker import Upright, angles_of, face_seen
+from characteranimator.camera.watcher import BODY_MODEL, HAND_MODEL, MODEL, Watcher
 
 WEBCAM, PHONE = Camera("webcam", "Desk cam"), Camera("phone", "27183")
 
@@ -71,17 +71,17 @@ def test_signs_of_the_head():
     nose_to_the_right_of_the_picture = np.array([[c, 0, s], [0, 1, 0], [-s, 0, c]])
     nose_down = np.array([[1, 0, 0], [0, c, -s], [0, s, c]])
     top_to_the_right_of_the_picture = np.array([[c, s, 0], [-s, c, 0], [0, 0, 1]])
-    assert head_angles(placed(np.eye(3))) == pytest.approx((0, 0, 0))
-    assert head_angles(placed(nose_to_the_right_of_the_picture)) == pytest.approx((0.3, 0, 0))
-    assert head_angles(placed(nose_down)) == pytest.approx((0, 0.3, 0))
-    assert head_angles(placed(top_to_the_right_of_the_picture)) == pytest.approx((0, 0, 0.3))
+    assert angles_of(placed(np.eye(3))) == pytest.approx((0, 0, 0))
+    assert angles_of(placed(nose_to_the_right_of_the_picture)) == pytest.approx((0.3, 0, 0))
+    assert angles_of(placed(nose_down)) == pytest.approx((0, 0.3, 0))
+    assert angles_of(placed(top_to_the_right_of_the_picture)) == pytest.approx((0, 0, 0.3))
 
 
 @pytest.mark.parametrize("angles", [(0.5, -0.3, 0.2), (-0.7, 0.4, -0.6), (0.2, 0.1, 3.0)])
 def test_angles_together(angles):
     turn, nod, tilt = angles
     matrix = placed(about(1, turn) @ about(0, nod) @ about(2, -tilt))
-    assert head_angles(matrix) == pytest.approx(angles)
+    assert angles_of(matrix) == pytest.approx(angles)
 
 
 def test_what_mediapipe_gives():
@@ -239,8 +239,12 @@ def looker(monkeypatch, tmp_path, camera) -> tuple[Looker, list, list]:
     monkeypatch.setattr(FakePictures, "opened", opened, raising=False)
     monkeypatch.setattr(looking, "Pictures", FakePictures)
     line = SimpleNamespace(send=sent.append)
-    orders = Orders(camera, tmp_path, tmp_path, tmp_path)
-    return Looker(line, orders, Upright(lambda _pixels, at: face(at))), sent, opened
+    orders = Orders(camera, *[tmp_path] * 5)
+    return (
+        Looker(line, orders, Upright(lambda _pixels, at: face(at)), lambda *_: None),
+        sent,
+        opened,
+    )
 
 
 def test_a_webcam_is_asked_for_other_sizes(monkeypatch, tmp_path):
@@ -297,7 +301,8 @@ class FakeProcess:
 def started(monkeypatch, tmp_path):
     """Gives a function that starts a Watcher, whose processes do `act`."""
     (tmp_path / "mediapipe-face" / "helper").mkdir(parents=True)
-    (tmp_path / "mediapipe-face" / "face_landmarker.task").touch()
+    for name in (MODEL, BODY_MODEL, HAND_MODEL):
+        (tmp_path / "mediapipe-face" / name).touch()
     monkeypatch.setattr(watcher, "AGAIN_AFTER_S", 0.05)
     watchers = []
 
@@ -390,7 +395,7 @@ def test_a_stranger_is_sent_away(monkeypatch, started):
 
 
 def test_missing_parts_are_named(tmp_path):
-    with pytest.raises(AppError, match="Face tracking"):
+    with pytest.raises(AppError, match="Camera tracking"):
         Watcher(tmp_path, sys.executable).start(WEBCAM)
     with pytest.raises(AppError, match="FFmpeg"):
         Watcher(tmp_path, tmp_path / "ffmpeg.exe").start(WEBCAM)

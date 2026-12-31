@@ -12,7 +12,9 @@ from pathlib import Path
 from characteranimator.app.errors import AppError
 from characteranimator.service.client import LiveClient
 from characteranimator.service.follow import follow_streamlabs, stop_following
+from characteranimator.service.keys_door import KeysLine
 from characteranimator.service.support import LIVE_IS_SUPPORTED, not_supported
+from characteranimator.sound.effects import NORMAL
 
 SETTINGS = {
     "microphone": "live_microphone",
@@ -45,6 +47,17 @@ def _chosen_in_the_app(to: str) -> str | None:
     return SettingsStore(CONFIG_FILE).value(SETTINGS[to])
 
 
+def _use_preset(client: LiveClient, words: str) -> None:
+    """By its id, or by the name it has in the app."""
+    from characteranimator.app.hotkeys import known_now
+    from characteranimator.app.settings_store import SettingsStore
+    from characteranimator.config import CONFIG_FILE
+
+    known = known_now(SettingsStore(CONFIG_FILE), {}).presets
+    names = {name.casefold(): preset_id for preset_id, name in reversed(known.items())}
+    client.use_preset(names.get(words.casefold(), words or NORMAL))
+
+
 def _change_view(client: LiveClient, words: str) -> None:
     """The name of one of the `live_view:` settings, and its new value."""
     name, _, value = words.partition(" ")
@@ -65,18 +78,42 @@ def _value_of(word: str) -> object:
 COMMANDS: dict[str, Callable[[LiveClient, str], None]] = {
     "move": lambda client, words: client.play(words),
     "mood": lambda client, words: client.set_mood(words),
+    "preset": _use_preset,
+    "mute": lambda client, _words: client.mute(True),
+    "unmute": lambda client, _words: client.mute(False),
     "listen": _listen,
     "watch": _watch,
     "straight": lambda client, _words: client.look_straight(),
     "view": _change_view,
-    "match": lambda client, _words: client.match_camera(),
+    "match": lambda client, _words: client.change_view(from_my_camera=True),
     "ground": lambda client, words: client.set_ground(words),
     "show": lambda client, _words: client.show(True),
     "hide": lambda client, _words: client.show(False),
 }
 CHARACTER, QUIT = "character", "quit"
 FOLLOW, UNFOLLOW = "follow", "unfollow"
+KEYS, NO_KEYS = "keys", "nokeys"
+REMINDER = "reminder"  # the list of hotkeys, which the one that hears them starts
 LOOK = "look"  # the camera's own process, which the service starts
+
+
+def _listen_to_keys() -> None:
+    from characteranimator.service.keys import listen_to_keys
+
+    listen_to_keys()
+
+
+def _show_reminder() -> None:
+    from characteranimator.service.reminder import show_reminder
+
+    show_reminder()
+
+
+KEY_COMMANDS: dict[str, Callable[[], None]] = {
+    KEYS: _listen_to_keys,
+    NO_KEYS: lambda: KeysLine().stop(),
+    REMINDER: _show_reminder,
+}
 
 
 def main(arguments: list[str]) -> None:
@@ -115,12 +152,15 @@ def _obey(arguments: list[str], client: LiveClient) -> None:
     if command == UNFOLLOW:
         stop_following()
         return
+    if command in KEY_COMMANDS:
+        KEY_COMMANDS[command]()
+        return
     if command == QUIT:
         if client.is_running():
             client.quit()
         return
     if command not in COMMANDS:
-        known = ", ".join([*COMMANDS, CHARACTER, FOLLOW, UNFOLLOW, QUIT])
+        known = ", ".join([*COMMANDS, CHARACTER, FOLLOW, UNFOLLOW, KEYS, NO_KEYS, QUIT])
         raise AppError(f"The live character does not know '{command}'", f"Use one of: {known}")
     client.start()
     COMMANDS[command](client, words)

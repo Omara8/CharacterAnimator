@@ -22,12 +22,22 @@ def start_following() -> None:
     _start_apart(["follow"])
 
 
+def start_keys() -> None:
+    """The one that hears the hotkeys."""
+    _start_apart(["keys"])
+
+
+def start_reminder() -> subprocess.Popen:
+    """The list of hotkeys at the side of the screen. It ends with the one that hears them."""
+    return _start_apart(["reminder"])
+
+
 def start_live(character_id: str | None) -> None:
     """Without an id the usual character comes on."""
     _start_apart([] if character_id is None else ["character", character_id])
 
 
-def _start_apart(words: list[str]) -> None:
+def _start_apart(words: list[str]) -> subprocess.Popen:
     """The program is started as `CharacterAnimator live ...`, packaged or not."""
     if not LIVE_IS_SUPPORTED:
         raise not_supported()
@@ -37,7 +47,7 @@ def _start_apart(words: list[str]) -> None:
     # Others forbid breaking away.
     for flags in (ON_ITS_OWN | BREAK_AWAY, ON_ITS_OWN):
         with suppress(OSError):
-            subprocess.Popen(
+            return subprocess.Popen(
                 command,
                 creationflags=flags,
                 env=os.environ | NEW_START if IS_PACKAGED else None,
@@ -45,5 +55,4 @@ def _start_apart(words: list[str]) -> None:
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
             )
-            return
     raise AppError(f"{program} could not be started", "Install CharacterAnimator again")

@@ -22,7 +22,7 @@ get them by hand.
 | Start the live character without the app | Run `CharacterAnimator.exe live`, see below |
 | Remove the app | Run `uninstall.cmd`. Videos, characters, settings, downloaded programs and the folder for AI models stay |
 
-Close the app and its live character before you repair, update or remove. If one of them is open, setup
+Close the app and its live character, and turn its hotkeys off, before you repair, update or remove. If one of them is open, setup
 says so and changes nothing.
 
 ## CharacterAnimator.exe

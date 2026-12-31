@@ -3,7 +3,9 @@
 import numpy as np
 import pytest
 
+from characteranimator.camera.head import angles_of, matrix_of
 from characteranimator.camera.seen import FaceSeen
+from characteranimator.config import LiveViewSettings
 from characteranimator.figure.character import load_character
 from characteranimator.figure.performance_file import FrameState
 from characteranimator.live.camera_face import NOBODY, CameraFace, Followed, other_side
@@ -44,9 +46,7 @@ class Filmed:
 def followed(
     camera: CameraFace, filmed: Filmed, seconds: float, silent: float = 1.0, **pose
 ) -> Followed:
-    steps = [
-        camera.step(filmed.picture(**pose), silent, 1 - silent) for _ in range(round(seconds * FPS))
-    ]
+    steps = [camera.step(filmed.picture(**pose), 1 - silent) for _ in range(round(seconds * FPS))]
     return steps[-1]
 
 
@@ -66,6 +66,7 @@ def head_of(character, frame: FrameState) -> np.ndarray:
 def test_the_character_turns_and_leans_to_the_right_side(character, mirror):
     """The character faces the viewer, so its own left (+x) is on the right of the screen."""
     performer, filmed = LivePerformer(character, FPS), Filmed()
+    performer.show_view(LiveViewSettings(from_my_camera=False))
     performer.follow(mirror, 1.0)
 
     def act(**pose) -> np.ndarray:
@@ -111,15 +112,89 @@ def test_the_first_second_tells_where_straight_ahead_is():
     assert abs(followed(camera, filmed, 1).turn) > 0.25
 
 
-@pytest.mark.parametrize("mirror", [True, False])
-def test_the_place_of_the_users_camera_is_known_after_a_second(mirror):
-    """Someone who looks past the camera shows it a turned face."""
+def low_and_aside(turn=0.0, nod=0.0, tilt=0.0) -> dict[str, float]:
+    """What a camera 40 degrees to the person's left and 25 below the eyes sees of a head."""
+    beside = matrix_of(0, np.radians(-25), 0) @ matrix_of(np.radians(-40), 0, 0)
+    return dict(
+        zip(("turn", "nod", "tilt"), angles_of(beside @ matrix_of(turn, nod, tilt)), strict=True)
+    )
+
+
+def test_the_place_of_the_users_camera_is_known_after_a_still_second():
     camera, filmed = CameraFace(FPS), Filmed()
-    camera.follow(mirror, 1.0)
-    followed(camera, filmed, 0.5, turn=0.5)
-    assert camera.camera_angle is None
-    followed(camera, filmed, 1, turn=0.5)
-    assert camera.camera_angle == pytest.approx(0.5 if mirror else -0.5)
+    followed(camera, filmed, 0.5, **low_and_aside())
+    assert camera.camera_place is None
+    followed(camera, filmed, 1, **low_and_aside())
+    assert np.degrees(camera.camera_place) == pytest.approx((40, -25))
+    camera.find_straight()
+    assert camera.camera_place is None
+
+
+@pytest.mark.parametrize("turn", [0.0, 0.4, -0.4])
+def test_on_the_screen_a_mirror_image_faces_the_other_side(character, turn):
+    def across_the_screen(mirror: bool) -> float:
+        performer, filmed = LivePerformer(character, FPS), Filmed()
+        performer.follow(mirror, 1.0)
+        for frame in range(FPS * 5):
+            now = performer.act(
+                SILENCE, filmed.picture(**low_and_aside(turn if frame > FPS * 3 else 0.0))
+            )
+        away = now.eye - now.target
+        screen_right = np.array([away[2], 0, -away[0]]) / np.hypot(away[0], away[2])
+        return float(screen_right @ head_of(character, now)[:, 2])
+
+    filmed, mirrored = across_the_screen(mirror=False), across_the_screen(mirror=True)
+    assert abs(filmed) > 0.2
+    assert mirrored == pytest.approx(-filmed, abs=0.1)
+
+
+@pytest.mark.parametrize("moved", ["turn", "nod", "tilt"])
+def test_from_any_side_a_head_moves_only_the_way_the_person_does(moved):
+    camera, filmed = CameraFace(FPS), Filmed()
+    camera.follow(mirror=False, strength=1.0)
+    followed(camera, filmed, 1.5, **low_and_aside())
+    now = followed(camera, filmed, 1, **low_and_aside(**{moved: 0.2}))
+    others = {"turn", "nod", "tilt"} - {moved}
+    assert abs(getattr(now, moved)) > 0.17
+    assert [getattr(now, other) for other in others] == pytest.approx([0, 0], abs=0.005)
+
+
+def test_a_head_that_moves_is_not_taken_as_straight_and_a_short_absence_changes_nothing():
+    camera, filmed = CameraFace(FPS), Filmed()
+    for turn in (0.0, 0.4) * 6:
+        followed(camera, filmed, 0.25, turn=turn)
+    assert camera.camera_place is None
+    followed(camera, filmed, 1.5)
+    for _ in range(FPS * 5):
+        camera.step(None, 0.0)
+    assert abs(followed(camera, filmed, 1.5, turn=0.3).turn) > 0.25
+
+
+@pytest.mark.parametrize("mirror", [True, False])
+def test_filmed_from_the_users_camera_it_looks_ahead_and_all_of_it_can_be_mirrored(
+    character, mirror
+):
+    performer, filmed = LivePerformer(character, FPS), Filmed()
+    performer.follow(mirror, 1.0)
+    side = -1 if mirror else 1
+
+    def act(seconds: float, **pose) -> FrameState:
+        for _ in range(round(seconds * FPS)):
+            frame = performer.act(SILENCE, filmed.picture(**low_and_aside(**pose)))
+        return frame
+
+    frame = act(6)
+    away = frame.eye - frame.target
+    assert np.degrees(np.arctan2(away[0], away[2])) == pytest.approx(40 * side, abs=1)
+    assert np.degrees(np.arcsin(away[1] / np.linalg.norm(away))) == pytest.approx(-25, abs=1)
+    assert abs(head_of(character, frame)[0, 2]) < 0.1
+    assert head_of(character, act(1.5, turn=0.4))[0, 2] * side > 0.25
+    performer.forget_camera()
+    for _ in range(FPS * 6):
+        frame = performer.act(SILENCE)
+    away = frame.eye - frame.target
+    assert away[:2] == pytest.approx([0, 0], abs=0.02)
+    assert abs(head_of(character, frame)[0, 2]) < 0.1
 
 
 def test_look_straight_takes_the_head_and_the_face_as_relaxed():
@@ -138,28 +213,58 @@ def test_the_strength_makes_more_of_the_same_face_within_limits():
     turns, smiles = [], []
     for strength in (0.5, 1.0, 2.0):
         camera, filmed = looking(mirror=False, strength=strength)
-        now = followed(camera, filmed, 1, turn=0.3, mouthSmileLeft=0.3, eyeBlinkLeft=0.55)
+        now = followed(camera, filmed, 1, turn=0.2, mouthSmileLeft=0.3, eyeBlinkLeft=0.55)
         turns.append(now.turn)
         smiles.append(now.shapes["mouthSmileLeft"])
         assert now.blinks["eyeBlinkLeft"] > 0.95  # an eye shuts at any strength
     assert turns == sorted(turns) and smiles == sorted(smiles)
     assert smiles[0] < 0.6 * smiles[1]
-    assert followed(*looking(mirror=False, strength=2.0), 1, turn=1.5).turn <= 0.7
+    assert followed(*looking(mirror=False, strength=2.0), 1, turn=1.5).turn <= 0.9
 
 
-def test_the_voice_has_the_mouth_and_the_camera_only_while_it_is_quiet():
+@pytest.mark.parametrize(("moved", "degrees"), [("turn", 35), ("nod", 23), ("tilt", 21)])
+def test_a_usual_movement_is_copied_in_full(moved, degrees):
+    now = followed(*looking(mirror=False), 2, **{moved: np.radians(degrees)})
+    assert abs(np.degrees(getattr(now, moved))) == pytest.approx(degrees, abs=0.5)
+
+
+def test_the_real_mouth_is_copied_while_the_voice_is_heard_too():
     camera, filmed = looking(mirror=False)
-    pose = {"jawOpen": 0.6, "mouthSmileLeft": 0.75}
-    assert followed(camera, filmed, 2, **pose).shapes["jawOpen"] > 0.95
+    pose = {"jawOpen": 0.6, "mouthLowerDownLeft": 0.6, "mouthShrugLower": 0.9}
     talking = followed(camera, filmed, 0.5, silent=0.0, **pose)
-    assert talking.shapes["jawOpen"] < 0.01
-    assert talking.shapes["mouthSmileLeft"] > 0.5
+    assert talking.shapes["jawOpen"] > 0.95 and talking.shapes["mouthLowerDownLeft"] > 0.95
+    assert talking.shapes["mouthShrugLower"] < 0.05  # an open mouth is not pressed shut
+    smiling = followed(camera, filmed, 0.5, mouthSmileLeft=0.75, mouthSmileRight=0.75)
+    talking = followed(camera, filmed, 0.5, silent=0.0, mouthSmileLeft=0.75, mouthSmileRight=0.75)
+    assert 0.4 < talking.shapes["mouthSmileLeft"] < smiling.shapes["mouthSmileLeft"]
+
+
+def test_the_lower_lip_goes_down_with_the_jaw_and_the_voice_never_makes_the_mouth_smaller():
+    names = {"jawOpen", "mouthLowerDownLeft", "mouthLowerDownRight", "mouthFunnel", "mouthPucker"}
+    face, filmed = LiveFace(names, FPS, np.random.default_rng(0), has_eye_bones=True), Filmed()
+
+    def act(heard: Heard, **pose) -> dict[str, float]:
+        for _ in range(FPS):
+            now = face.act(0.5, heard, 0.0, filmed.picture(**pose))
+        return now.shapes
+
+    act(SILENCE)
+    voice, real, both = act(TALKING), act(SILENCE, jawOpen=0.6), act(TALKING, jawOpen=0.6)
+    assert voice["mouthLowerDownLeft"] > 0.2
+    assert real["mouthLowerDownLeft"] > 0.4
+    assert both["jawOpen"] >= max(voice["jawOpen"], real["jawOpen"]) - 0.01
+
+
+def test_lips_that_only_look_pressed_from_this_angle_rest():
+    camera, filmed = looking(mirror=False)
+    now = followed(camera, filmed, 20, mouthShrugLower=0.42)
+    assert now.shapes["mouthShrugLower"] < 0.05
 
 
 def test_it_fades_in_and_out_without_a_leap():
     camera, filmed = looking(mirror=False)
     followed(camera, filmed, 1, turn=0.4)
-    fading = [camera.step(None, 1.0, 0.0) for _ in range(FPS)]
+    fading = [camera.step(None, 0.0) for _ in range(FPS)]
     turns = [now.turn for now in fading]
     assert turns[0] > 0.3 and turns[-1] == 0
     assert np.abs(np.diff(turns)).max() < 0.05
@@ -232,3 +337,43 @@ def test_a_gesture_of_the_head_is_still_seen(character):
     performer.play("look up")
     heads = [head_of(character, performer.act(TALKING, filmed.picture()))[1, 2] for _ in range(FPS)]
     assert max(heads) > head_of(character, before)[1, 2] + 0.15
+
+
+@pytest.mark.parametrize("mirror", [True, False])
+@pytest.mark.parametrize("side", ["Left", "Right"])
+def test_an_eye_the_camera_cannot_see_does_what_the_other_one_does(mirror, side):
+    camera, filmed = looking(mirror)
+    turn = 0.6 if side == "Left" else -0.6
+    guessed = {f"eyeBlink{side}": 0.55, f"browDown{side}": 0.6, f"mouthSmile{side}": 0.7}
+    now = followed(camera, filmed, 1, turn=turn, **guessed)
+    assert max(now.blinks.values()) < 0.05
+    assert max(now.shapes[f"browDown{one}"] for one in ("Left", "Right")) < 0.05
+    assert max(now.shapes[f"mouthSmile{one}"] for one in ("Left", "Right")) < 0.05
+    both = followed(camera, filmed, 0.5, turn=turn, eyeBlinkLeft=0.7, eyeBlinkRight=0.7)
+    assert min(both.blinks.values()) > 0.95
+
+
+def test_eyes_that_look_half_closed_from_below_are_open_and_still_blink():
+    camera, filmed = looking(mirror=False)
+    followed(camera, filmed, 20, nod=-0.4, eyeBlinkLeft=0.3, eyeBlinkRight=0.3)
+    now = followed(camera, filmed, 1, nod=-0.4, eyeBlinkLeft=0.3, eyeBlinkRight=0.3)
+    assert max(now.blinks.values()) < 0.05
+    closed = followed(camera, filmed, 0.3, nod=-0.4, eyeBlinkLeft=0.7, eyeBlinkRight=0.7)
+    assert min(closed.blinks.values()) > 0.9
+
+
+def test_eyes_that_look_down_are_open_and_a_blink_still_shuts_them():
+    camera, filmed = looking(mirror=False)
+    reading = {f"eyeLookDown{side}": 0.85 for side in ("Left", "Right")}
+    lowered = {f"eyeBlink{side}": 0.72 for side in ("Left", "Right")}
+    now = followed(camera, filmed, 2, **reading, **lowered)
+    assert max(now.blinks.values()) < 0.15
+    shut = {f"eyeBlink{side}": 0.95 for side in ("Left", "Right")}
+    assert min(followed(camera, filmed, 0.2, **reading, **shut).blinks.values()) > 0.9
+
+
+def test_a_quick_blink_that_also_looks_like_looking_down_is_whole():
+    camera, filmed = looking(mirror=False)
+    names = [f"{kind}{side}" for kind in ("eyeLookDown", "eyeBlink") for side in ("Left", "Right")]
+    now = [followed(camera, filmed, 1 / 30, **dict.fromkeys(names, 0.7)) for _ in range(5)]
+    assert max(min(one.blinks.values()) for one in now) > 0.8

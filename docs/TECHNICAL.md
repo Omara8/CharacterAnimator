@@ -18,7 +18,7 @@ downloads and the search for their updates, which you start yourself, use the in
 
 | Background | Result |
 |---|---|
-| Transparent | `avatar.mov`: the character with nothing behind it, to lay over your own footage. It has no sound; the voice is `voice.wav` beside it |
+| Transparent | `avatar.mov`: the character with nothing behind it, to lay over your own footage. The voice is beside it as a `.wav` file, and also inside when you choose **Put the sound inside the video file** |
 | Green screen or blue screen | `video.mp4`: a finished video on that plain colour, with the voice |
 
 **How it is filmed** is a separate choice, the same for videos and [live](#live):
@@ -44,7 +44,7 @@ Most people take the program from the [README](../README.md#download). It keeps 
 
 | | Windows | macOS | Linux |
 |---|---|---|---|
-| Settings, characters, FFmpeg, Rhubarb and AI models | `%LOCALAPPDATA%\CharacterAnimator` | `~/Library/Application Support/CharacterAnimator` | `~/.local/share/CharacterAnimator` |
+| Settings, characters, voices, FFmpeg, Rhubarb and AI models | `%LOCALAPPDATA%\CharacterAnimator` | `~/Library/Application Support/CharacterAnimator` | `~/.local/share/CharacterAnimator` |
 | Videos | `CharacterAnimator` in your videos folder | `CharacterAnimator` in Movies | `CharacterAnimator` in your videos folder |
 
 Updating or removing the program leaves both alone. The folders for videos and for AI models can be
@@ -52,7 +52,7 @@ changed in Settings.
 
 ### From the source code
 
-Everything is then in the project folder instead: `config.yaml`, `puppets`, `videos`, `bin` and
+Everything is then in the project folder instead: `config.yaml`, `puppets`, `voices`, `videos`, `bin` and
 `AI Models`. The typed commands on this page need this way of installing.
 
 - **Windows:** install [Python 3.13, 64-bit](https://www.python.org/downloads/windows/), then double-click
@@ -75,7 +75,7 @@ where it stopped when a download is interrupted.
 |---|---|---|
 | FFmpeg, Rhubarb and a speech model | Making any video | Yes |
 | The voice engine and a voice model | A voice from a script | Only without a recording |
-| Face tracking, 14 MB | The live character copies your face | Only with a camera |
+| Camera tracking, 27 MB | The live character copies you | Only with a camera |
 | Phone camera, 1 MB, and the Android link, 8 MB | An Android phone as that camera | Only with a phone. The link is not needed when Android Studio is there |
 
 You can also [get all of it by hand](../REQUIREMENTS.md#by-hand). 3D characters are always yours to bring.
@@ -92,7 +92,7 @@ chosen, it is `AI Models` beside `config.yaml`, which is also where a relative p
 | `qwen3-tts-1.7b\` | The standard voice model, which speaks your script. `helper\` in it holds the Python packages that only this model needs |
 | `omnivoice\` | Another voice model, also with its own `helper\` |
 | `faster-whisper-large-v3\` | A speech model for faster-whisper, which hears the words. Any other one also gets a folder of its own |
-| `mediapipe-face\` | Face tracking: the model `face_landmarker.task`, and its Python packages in `helper\`. They run in the app's own Python |
+| `mediapipe-face\` | Camera tracking: the models `face_landmarker.task`, `pose_landmarker_lite.task` and `hand_landmarker.task`, and their Python packages in `helper\`. They run in the app's own Python |
 | `phone-camera\` | `scrcpy-server`, which runs on the phone while its camera is used |
 | `adb\` | Google's link to Android phones, `adb.exe` |
 | `cache\` | May be made by the engine's libraries for their own files |
@@ -116,9 +116,13 @@ are kept. Nothing in `.trash` is ever deleted by the app, and a stopped download
 | Screen | For |
 |---|---|
 | Videos | Make, open, play and delete videos |
-| One video | Six steps, which can be opened in any order; the first three get a tick when they are complete. **Character**: choose one or add it. **Voice**: drop a recording, or choose the voice that reads the script. **Script**: write it and pick moods and moves from pictures. **Look**: the style, the corner, how much to show, the background, walking, and another take. **Preview**: a small, fast version to look at first. **Make**: what is still missing, with the way to it; then every step with its progress, Stop, and Play |
-| Characters | Add a `.glb` and see what it can and cannot do |
+| A video with one character | Six steps, which can be opened in any order; the first three get a tick when they are complete. **Character**: choose one or add it. **Voice**: drop a recording, or choose the voice that reads the script, and a voice preset. **Script**: write it and pick moods and moves from pictures. **Look**: the style, the corner, how much to show, the background, walking, and another take. **Preview**: a small, fast version to look at first. **Make**: what is still missing, with the way to it; then every step with its progress, Stop, and Play |
+| A [video with several characters](#several-characters-in-one-video) | Five steps: **Layers**, **Script**, **Look**, **Preview** and **Make** |
+| Characters | Your collection: add a `.glb`, see what it can and cannot do, and give it a default voice |
+| Voices | Your [voices](#voices-and-voice-presets) to use again, each with a name |
 | Live | Starts and steers the [live character](#live), which talks and moves along with a recording or a microphone as it is heard |
+| Voice modulation | The [voice presets](#voices-and-voice-presets), for videos and live |
+| Hotkeys | [Keys](#hotkeys) that steer the live character from any program |
 | Health Check | What this computer needs, what was found, and how to fix the rest |
 
 Also in the window:
@@ -130,28 +134,75 @@ Also in the window:
 - **Check these words**: correct words that were heard badly in a recording.
 - **Make a 2D puppet**: from pictures that each hold one body part, then drag its joints in place.
 
+## Several characters in one video
+
+Choose **Several characters** when you make a new video. Every character is a layer: a see-through video of its
+own, to be cut together in DaVinci Resolve or Adobe. The layers are made one after the other, never two at
+once, with a short rest for the graphics card in between. A layer that fails does not stop the others.
+
+Each layer has its character, its voice, a voice preset and a look. A finished recording can be used instead
+of a voice; it then needs no script.
+
+**One script for all:** write a name before each line. The names are those of the layers.
+
+```
+Ada: [happy] You made it!
+Ben: The bus broke down, and then I had to walk the whole
+Ada: [cuts Ben off] Wait. Is that a duck on your head?
+Ben: [wait 1.5 s] He was on the bus too.
+Ada: [together with Ben] Of course he was!
+```
+
+| Cue at the start of a line | The line starts |
+|---|---|
+| `[cuts Ben off]` | Shortly before Ben has finished, who then falls silent |
+| `[wait 1.5 s]` | That much later |
+| `[waits for Ben]` | When Ben has finished |
+| `[together with Ben]` | Together with the line of Ben |
+
+You never write times: the lines are spoken first and measured, then fitted to the cues. With cues all layers
+are equally long, so in the video editor they fit when they start at the same point. Without cues each layer
+keeps its own length.
+
+**A script for each layer:** pick a layer on the left and write only what that character says.
+
+The files of a layer are in `layers/<name>` in the folder of the video. These videos are made in the app, not
+with typed commands.
+
+## Voices and voice presets
+
+**A voice** is a sound file of 5 to 20 seconds in which one person speaks. Add it once on the **Voices** screen,
+give it a name, and pick it in every video. A character can have a default voice, which is used until a video
+has its own choice. The files are in the folder `voices` and never leave the computer.
+
+**A voice preset** changes how a voice sounds: its pitch, the size of the speaker, bass, treble, robot, radio, echo
+and room, and it can quiet the background. Eight are ready-made: Giant, Deep, Small creature, Robot, Old radio,
+Phone call, Big hall and Monster. You can tune them, go back to the original, and make your own. The list
+of presets has the groups regular voice, custom modulated voices (your own) and default modulated voices (the
+ready-made ones). They need no AI, and work the same in videos and live.
+
+In a video the changed voice is `sound.wav`, beside the untouched `voice.wav` that the lips follow. Another
+preset therefore only makes the sound again, not the pictures.
+
 ## Live
 
 **Only on Windows.** The live character is a background service of CharacterAnimator. It opens no window: it hands its
 picture, 1920 by 1080 and see-through, to Streamlabs or OBS through [Spout](https://spout.zeal.co). Start
 it on the Live screen or from outside; it is the same one, and only one runs at a time. It listens to
-your microphone from the start: the Mic/Aux of Streamlabs while that is open, otherwise the one chosen
-on the Live screen. It goes on when you leave the screen or close the app, until you press Stop.
+the microphone chosen on the Live screen from the start. It goes on when you leave the screen or close the
+app, until you press Stop.
 
-On the Live screen you choose the character, no background or a green one, and what it listens to: a
-recording, or a microphone from the list. Keys 1 to 9 play nine moves, all other moves can be searched
-by picture, and a mood can be picked at any time. The screen also shows what was changed from outside.
-Nothing you say is saved.
+On the Live screen you choose who is live, which can be somebody else than in your videos, the background,
+the microphone, and a voice preset. A recording can be played instead; it is only heard on your speakers.
+Moves and moods are played with [hotkeys](#hotkeys) or from outside. The screen also shows what was changed
+from outside. Nothing you say is saved.
 
 **Preview:** while the character runs, the Live screen shows it at the top right, so you can try everything
 without Streamlabs or OBS. Press the picture for a larger one in a window of its own. The preview is smaller
 and less smooth than what other programs receive.
 
-**It understands English.** About a second after a word that means something, the character acts it out:
-"no" wags a finger, "hello" waves.
-A move you ask for yourself is never interrupted by this. It needs a [speech
-model](#what-the-app-downloads) and an NVIDIA graphics card, of which it uses about 2 GB while the
-character listens. Without them the character still talks and nods along with your voice.
+**It uses no AI for your words.** The character talks, nods and moves its hands along with the sound of your
+voice, in every language, and needs no speech model.
 
 **In Streamlabs or OBS:**
 
@@ -160,6 +211,16 @@ character listens. Without them the character still talks and nods along with yo
 3. Set the composite mode to "Premultiplied Alpha".
 
 Streamlabs Desktop has this kind of source. OBS Studio needs the free Spout2 plugin.
+
+**Your voice, with its preset, is a second source:**
+
+1. Add a source of the kind Browser Source. In OBS Studio it is called Browser.
+2. Tick "Local file" and choose the file `voice.html`. The tab **Streamlabs and OBS** on the Live screen
+   copies its place.
+3. Tick "Control audio via ...". The voice then has a slider of its own, and you do not hear yourself.
+
+This source shows nothing. Leave it switched on, or the voice does not go out. Do not add your microphone as
+well, or you are heard twice.
 
 **The eye in Streamlabs as the switch:** after `CharacterAnimator.exe live follow`, the eye of that source
 switches the character on and off, and closing Streamlabs switches it off. It works until you sign out of
@@ -172,6 +233,9 @@ it each time you sign in to Windows.
 CharacterAnimator.exe live
 CharacterAnimator.exe live follow
 CharacterAnimator.exe live move wave
+CharacterAnimator.exe live preset giant
+CharacterAnimator.exe live mute
+CharacterAnimator.exe live unmute
 curl.exe http://127.0.0.1:39170/move -d "{\"name\": \"wave\"}"
 ```
 
@@ -184,27 +248,56 @@ a JPEG, and `/preview` the character, as rows of red, green, blue and alpha byte
 The headers `Picture-Width` and `Picture-Height` tell its size.
 Only programs on this PC can reach it.
 
+### Hotkeys
+
+They steer the live character while another program is in front, such as Streamlabs, OBS or a game: start or
+stop, the next character, copy my face, mute, voice presets, moves, moods and camera places. A few are
+suggested, and every one can be changed. You can keep several sets of keys and switch between them.
+
+They are off until you switch them on, on the **Hotkeys** screen. From then on they also start when you sign in
+to Windows. "Start or stop" works at any time, the others while the character is live. Windows only tells the
+app about these keys, never about anything else you type. A key that another program already uses is marked.
+
+**Quick reminder:** Ctrl + Alt + K shows a slim, see-through list of your hotkeys at the side of the screen, and
+closes it again.
+
+| Command | Does |
+|---|---|
+| `CharacterAnimator.exe live keys` | Switches the hotkeys on until you sign out |
+| `CharacterAnimator.exe live nokeys` | Switches them off |
+
 ### The camera of the live character
 
-The Live screen has the same choices as a video: body, camera, movement, where the character looks, and the
-microphone. Changes glide in while you are live.
+The Live screen has the same choices as a video: body, camera, movement and the microphone. Changes glide in while you are live.
 
-**Your camera stands at the side?** Choose "At its screen" and the side your camera is on. With your face
-followed, look at your screen as usual and press "Use my camera's angle": the character is then shown from
-the angle your real camera has.
+**Your camera stands at the side, or low?** Its angle is found by itself, and the character is filmed from the same
+one. When you move the camera, that follows within some seconds. To set it at once, hold your head the way that should count as straight ahead and press "I
+look straight ahead now". The character faces forward from then on, and moves when you do. You see it
+from the same side and height as your camera sees you. With "Move like my mirror image" on, all of it is as in a
+mirror: you look to the left, and it looks to the left of the screen. Without a camera it is centered.
+The switch for this is "Film the character from where my camera stands". Turn it off to choose a side
+and height by hand.
 
 | Command | Does |
 |---|---|
 | `CharacterAnimator.exe live view camera_angle 35` | Changes one choice. The names are those of the [settings file](#settings-file) |
-| `CharacterAnimator.exe live match` | Takes over the angle of your real camera |
+| `CharacterAnimator.exe live match` | Films the character from where your real camera stands |
 | `CharacterAnimator.exe live ground blue` (or `green`, `clear`) | Changes the background |
 
-### Your face from a camera
+### Copy yourself from a camera
 
-The character can copy your face: brows, blinks, where you look, smile and head. Your voice still moves the
-mouth and the hands. When the camera does not see you, the character's own face fades back in.
+The character can copy you. Each part follows for as long as the camera sees it, and otherwise acts by itself:
 
-On the Live screen, under "Your face", choose one. What is missing can be downloaded there.
+- **Face and head:** brows, blinks, where you look and mouth. While you talk, your voice helps the mouth. When half of your
+  face is turned away from the camera, it does what the other half does.
+- **Body:** turning, leaning and shrugging, once both shoulders are in the picture.
+- **Arms and hands:** an arm once its hand is in the picture and your shoulders are, with palm and fingers.
+- **Legs:** bent knees, steps and lifted feet, once you are in the picture down to the ankles.
+
+Stand or sit as usual for a second at first: how you move is measured against that. From far away the face is
+too small to be found; the body is still copied.
+
+On the Live screen, under "Copy me", choose one. What is missing can be downloaded there.
 
 - **Webcam:** choose it from the list. If it stays dark, close other programs that use it.
 - **Android phone**, with Android 12 or newer, on a USB cable. No app is installed on it.
@@ -235,8 +328,8 @@ The camera is on only while the character is shown. Your picture stays on this P
 
 ## Use the character in your own video
 
-This is for a transparent background. `avatar.mov` holds only the picture, so it is silent when you play it.
-The voice is `voice.wav` in the same folder. The app's own player plays both together, on black. In a
+This is for a transparent background. `avatar.mov` holds only the picture, unless you chose to put the sound
+inside. The voice is `voice.wav` in the same folder, or `sound.wav` with a voice preset. The app's own player plays both together, on black. In a
 video editor, put them at the same point, or let one of the first three choices below line them up for
 DaVinci Resolve.
 
@@ -247,7 +340,7 @@ Under "When it is done", choose one:
 | Track in the open DaVinci project (`resolve-open`) | The character and the voice are added on new tracks of the timeline that is open, from its start. Your own clips are not touched |
 | New DaVinci project (`resolve-new`) | A new project with the character and the voice |
 | Transparent video and a timeline (`file`) | Also writes `timeline.fcpxml`, for File > Import > Timeline |
-| Only the transparent video (`video`) | `avatar.mov` and `voice.wav` |
+| Only the transparent video (`video`) | `avatar.mov`, and the voice beside it |
 
 The two DaVinci choices need Resolve to be open and to allow other programs to control it. Its own guide
 describes this for the paid Studio version, so **the free version refuses**: tried
@@ -293,7 +386,7 @@ uv run characteranimator make my-video --character Ada --background green
 | `--from <stage>` | Forget that stage and every later one, then run |
 | `--only <stage>` | Run one stage again on its own |
 
-The stages are voice, timing, acting, overlay or film, and export. Those already up to date are
+The stages are voice, timing, acting, overlay or film, sound, and export. Those already up to date are
 skipped. `uv run characteranimator preview my-video` makes a small, quick version.
 
 ## How the character decides what to do
@@ -356,18 +449,22 @@ performance:
   seed: 7
 cameras:                         # places for [camera desk] in a script
   desk: { camera_angle: 50, camera_height: 10, camera_zoom: 1.2 }
-live_view: { body: torso, camera_angle: 35, looks_at: screen }   # the same choices for live
+live_view: { body: torso, camera_angle: 35, looks_at: screen }   # the same for live; body also: shoulders
 voice:                           # only used when there is no recording
   model: qwen3-tts-1.7b          # or omnivoice; without this line, the first one that is ready
   sample: my_voice.wav           # copy the voice from this file, 5 to 20 seconds long
   sample_text: What is said in it.   # leave it out and the app listens to the file itself
+sound:
+  preset: giant                  # a voice preset; without this line the voice stays as it is
+  inside: false                  # true puts the sound inside a transparent video too
+live_character: Ada              # who is live; otherwise the same one as in videos
+live_preset: robot               # the voice preset for live
 speech:
   # model: path/to/speech-model   # any folder; otherwise the largest in the AI folder
   device: auto                   # auto, graphics card or processor
 ```
 
-There are no saved voices: a voice is always copied from a sound file. One longer than 20 seconds is
-refused.
+A voice is always copied from a sound file. One longer than 20 seconds is refused.
 
 ## Voice models
 

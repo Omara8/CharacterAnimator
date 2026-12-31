@@ -34,12 +34,15 @@ INVERSE_PRIMARY = "#4f5b92"
 GREEN_SCREEN = "#00ff00"  # behind a character, for other programs to take out
 
 # The app's own sign.
-LOGO_TILE = "#4353a0"
-LOGO_TILE_SHADE = "#262f5e"
+LOGO_TILE = "#5b6cd0"
+LOGO_TILE_SHADE = "#20285a"
+LOGO_GLOW = "#aab6ff"
+LOGO_PERSON = "#0d1130"
+LOGO_PERSON_EDGE = "#c6d0ff"
 LOGO_MASK = "#ffffff"
-LOGO_MASK_SHADE = "#ccd3ff"
-LOGO_VOICE = PRIMARY
-LOGO_VOICE_FAR = "#7f90ea"
+LOGO_MASK_SHADE = "#c3ccff"
+LOGO_MASK_SIDE = "#8595ee"
+LOGO_VOICE = "#ffffff"
 
 FONT = "Segoe UI"
 CODE_FONT = "Consolas"

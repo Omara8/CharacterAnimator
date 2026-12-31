@@ -9,8 +9,10 @@ from PySide6.QtWidgets import QLayout, QLayoutItem, QWidget
 class CardGrid(QLayout):
     """Every card gets the same width, and every card on a line the same height."""
 
-    def __init__(self, narrowest: int, gap: int):
+    def __init__(self, narrowest: int, gap: int, most: int | None = None):
+        """`most` is how many columns there can be at the widest."""
         super().__init__()
+        self._most = most
         self._narrowest = narrowest
         self._items: list[QLayoutItem] = []
         self.setSpacing(gap)
@@ -62,7 +64,8 @@ class CardGrid(QLayout):
             top += height + gap
 
     def _across(self, width: int) -> int:
-        return max(1, (width + self.spacing()) // (self._narrowest + self.spacing()))
+        fitting = max(1, (width + self.spacing()) // (self._narrowest + self.spacing()))
+        return min(fitting, self._most or fitting)
 
     def _line_heights(self, width: int) -> list[int]:
         across = self._across(width)

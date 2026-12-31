@@ -4,7 +4,8 @@ import re
 from dataclasses import dataclass
 from importlib import metadata
 
-APP = "characteranimator"
+from characteranimator.version import APP
+
 LICENCE_CLASSIFIER = "License :: OSI Approved :: "
 
 
@@ -13,10 +14,6 @@ class Part:
     name: str
     version: str
     licence: str
-
-
-def app_version() -> str:
-    return metadata.version(APP)
 
 
 def open_source_parts() -> list[Part]:

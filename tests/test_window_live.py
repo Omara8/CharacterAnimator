@@ -3,8 +3,8 @@
 import time
 from dataclasses import replace
 
-import numpy as np
 import pytest
+from PIL import Image
 
 pytest.importorskip("PySide6")
 
@@ -12,33 +12,33 @@ from PySide6.QtCore import QBuffer, QByteArray, Qt
 from PySide6.QtGui import QGuiApplication, QImage
 from PySide6.QtMultimedia import QMediaDevices
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QFileDialog, QPushButton
+from PySide6.QtWidgets import QApplication, QFileDialog, QLabel, QPushButton
 
 from characteranimator.app.characters import CharacterLibrary
 from characteranimator.app.errors import AppError
+from characteranimator.app.portraits import PORTRAIT_FILE, Portraits
 from characteranimator.app.settings_store import SettingsStore
+from characteranimator.app.voice_presets import PresetLibrary
 from characteranimator.character_kind import CharacterKind
-from characteranimator.performance.moves import MOVES as ALL_MOVES
-from characteranimator.performance.moves import move_named
 from characteranimator.programs.program import FILE_NAME, program_folder
-from characteranimator.service.client import Listening, Pixels, Watching
+from characteranimator.service.client import VOICE_PAGE, Listening, Pixels, Watching
+from characteranimator.sound.effects import NORMAL
 from characteranimator.window import live_camera, microphone_list
 from characteranimator.window.background import Background
 from characteranimator.window.live_camera import START_FIRST, LiveCamera
-from characteranimator.window.live_help import ADDRESS, OutsideHelp, wave_by_address
-from characteranimator.window.live_page import LivePage
-from characteranimator.window.live_preview import LivePreview
+from characteranimator.window.live_help import ADDRESS, OutsideHelp, VoiceFile, wave_by_address
+from characteranimator.window.live_page import STREAM_TAB, LivePage
+from characteranimator.window.live_preview import NOT_LIVE, SIZE, LivePreview
 from characteranimator.window.live_remote import LOOK_AGAIN_MS, LiveRemote
-from characteranimator.window.live_wishes import MOVES
+from characteranimator.window.live_sound import LOOK_EVERY_MS, LevelMeter, Sound, sound_of
 from characteranimator.window.material.buttons import IconButton
-from characteranimator.window.material.fields import SearchField
 from characteranimator.window.material.switch import Switch
 from characteranimator.window.microphone_list import WINDOWS_CHOICE
 from characteranimator.window.models_work import ModelWork
 from characteranimator.window.phone_guide import PhonesFound
 from fake_downloads import FakeDownloads
 from fake_live import FRESH, FakeLive
-from people import Animation, Person, write_person
+from people import Person, write_person
 
 
 class FakeTogether:
@@ -130,7 +130,17 @@ def open_page(tmp_path, library, live, together):
         )
         remote = LiveRemote(live, work)
         preview = LivePreview(work, live.preview)
-        page = LivePage(settings, library, remote, work, downloads, together, camera, preview)
+        page = LivePage(
+            settings,
+            library,
+            Portraits(lambda _folder: Image.new("RGBA", (8, 8))),
+            PresetLibrary(settings),
+            remote,
+            work,
+            together,
+            camera,
+            preview,
+        )
         opened.append((page, work))
         page.resize(1000, 640)
         page.show()
@@ -192,10 +202,16 @@ def choose(offered, name: str) -> None:
     offered.activated.emit(offered.currentIndex())
 
 
+def chosen(page) -> str:
+    """The name of the character whose card is chosen."""
+    cards = page._picker._cards._cards.values()
+    return next(card._title.text() for card in cards if card.is_chosen)
+
+
 def test_it_starts_as_chosen_and_stops(page, live):
-    assert word(page) == "Not running"
-    choose(page._looks._who, "bob")
-    press(page._looks, "Green screen")
+    assert word(page) == "Not running" and chosen(page) == "ada"
+    page._picker.picked.emit("bob")
+    choose(page._looks._grounds, "Green screen")
     assert not live.asked  # nothing runs yet
     press(page._top, "Start")
     assert word(page) == "Starting"
@@ -218,7 +234,16 @@ def test_a_start_that_fails_says_what_to_do(page, live):
     press(page._top, "Start")
     wait_for(lambda: word(page) == "Problem")
     assert page._top._problem.words == "It did not start. Try again."
-    assert not page._top._start.isHidden() and page._looks.isEnabled()
+    assert not page._top._start.isHidden()
+    assert page._looks.isEnabled() and page._picker.isEnabled()
+
+
+def test_live_has_a_character_of_its_own(page, live, open_page):
+    page._picker.picked.emit("bob")
+    assert page._settings.value("live_character") == "bob" and not live.asked
+    assert page._settings.value("puppet") is None
+    page.close()
+    assert chosen(open_page()) == "bob"
 
 
 def test_leaving_or_closing_never_stops_it_and_coming_back_shows_the_truth(
@@ -227,7 +252,7 @@ def test_leaving_or_closing_never_stops_it_and_coming_back_shows_the_truth(
     running.hide()
     live.now = replace(live.now, character="bob", mood="tender")
     running.show()
-    wait_for(lambda: running._looks.character == "bob")
+    wait_for(lambda: chosen(running) == "bob")
     running.close()
     assert word(open_page()) == "Live"
     assert live.now and not live.asked
@@ -235,7 +260,7 @@ def test_leaving_or_closing_never_stops_it_and_coming_back_shows_the_truth(
 
 def test_it_only_looks_while_it_can_be_seen(running, live, monkeypatch):
     running.hide()
-    wait_for(lambda: not running._remote._is_busy)
+    wait_for(lambda: not (running._remote._is_busy or running._voice._meter._is_looking))
     looked = []
     monkeypatch.setattr(live, "state", lambda: looked.append(True))
     end = time.monotonic() + 1.5 * LOOK_AGAIN_MS / 1000
@@ -244,15 +269,14 @@ def test_it_only_looks_while_it_can_be_seen(running, live, monkeypatch):
 
 
 def test_what_others_change_is_shown(running, live):
-    live.now = replace(live.now, ground="green", mood="tender", listening=Listening("microphone"))
+    live.now = replace(live.now, ground="green", preset="robot", listening=Listening("microphone"))
     wait_for(lambda: running._looks.ground == "green")
-    assert running._wishes._mood.text() == "Mood: tender"
-    assert not any(one.isChecked() for one in running._wishes._moods._segments.values())
     assert running._voice._microphones.currentText() == WINDOWS_CHOICE
-    assert running._voice._listen.text() == "Stop listening"
+    assert running._voice._presets.currentText() == "Robot"
+    assert running._settings.value("live_preset") is None
     live.now = replace(live.now, shown=False)
     wait_for(lambda: word(running) == "Hidden")
-    assert not running._wishes.isEnabled()
+    assert not running._voice._mute.isEnabled()
     press(running._top, "Show")
     wait_for(lambda: word(running) == "Live")
 
@@ -261,7 +285,7 @@ def test_while_it_comes_up_it_can_already_be_stopped(running, live):
     live.now = replace(live.now, character=None)
     wait_for(lambda: word(running) == "Starting")
     assert not running._top._stop.isHidden()
-    assert running._looks.character == "ada"
+    assert chosen(running) == "ada"
 
 
 def test_a_problem_of_the_service_is_shown_until_it_is_over(running, live):
@@ -274,62 +298,11 @@ def test_a_problem_of_the_service_is_shown_until_it_is_over(running, live):
 
 def test_a_refused_wish_is_explained_until_the_next_one(running, live):
     live.refusal = AppError("Bob is broken", "Check the model")
-    choose(running._looks._who, "bob")
+    running._picker.picked.emit("bob")
     wait_for(lambda: running._top._problem.words == "Bob is broken. Check the model.")
-    assert running._looks.character == "ada"
-    press(running._wishes, "Happy")
+    assert chosen(running) == "ada"
+    choose(running._looks._grounds, "Blue screen")
     wait_for(running._top._problem.isHidden)
-
-
-def test_buttons_keys_and_pictures_play_moves(running, live):
-    press(running._wishes, "2  Shrug")
-    running.activateWindow()
-    assert QTest.qWaitForWindowActive(running)
-    QTest.keyClick(running, Qt.Key.Key_1)
-    running._moves._shelf.shown[0].click()
-    press(running._wishes, "Angry")
-    wait_for(lambda: len(live.asked) == 4)
-    assert live.asked == [
-        ("play", "shrug"),
-        ("play", "wave"),
-        ("play", ALL_MOVES[0].name),
-        ("mood", "angry"),
-    ]
-    assert all(move_named(move) for move in MOVES.values())
-
-
-def test_every_move_can_be_searched(running):
-    assert len(running._moves._shelf.shown) == len(ALL_MOVES)
-    running._moves._find("half a shrug")
-    assert [card.tag.name for card in running._moves._shelf.shown] == ["half a shrug"]
-    running._moves._find("no such thing")
-    assert running._moves._pages.currentWidget() is running._moves._none
-
-
-def test_the_animations_of_the_character_on_stage_are_offered(running, live, library, tmp_path):
-    nod = Animation((0.0, 1.0), {"Head": np.array([[0, 0, 0, 1.0], [0.6, 0, 0, 0.8]])})
-    carol = library.add_model(write_person(tmp_path / "carol.glb", Person(), {"Big_Nod": nod})).id
-    live.now = replace(live.now, character=carol)
-    own = running._moves._shelf._more[1]
-    wait_for(lambda: own.shown)
-    own.shown[0].click()
-    wait_for(lambda: live.asked == [("play", "big nod")])
-    live.now = replace(live.now, character="ada")
-    wait_for(lambda: not own.shown)
-
-
-def test_a_number_in_the_search_plays_nothing(running, live):
-    running.activateWindow()
-    assert QTest.qWaitForWindowActive(running)
-    field = running._moves.findChild(SearchField).line
-    field.setFocus()
-    QTest.keyClick(field, Qt.Key.Key_1)
-    assert field.text() == "1" and not live.asked
-
-
-def test_nothing_can_be_played_while_it_does_not_run(page):
-    for part in (page._wishes, page._moves, page._voice._listen):
-        assert not part.isEnabled()
 
 
 def test_without_a_3d_character_it_says_what_to_do(open_page):
@@ -342,8 +315,10 @@ def test_without_a_3d_character_it_says_what_to_do(open_page):
 def test_a_character_can_be_added_right_there_and_go_live(open_page, live, tmp_path):
     page = open_page()
     page._add.add(write_person(tmp_path / "ada.glb", Person()))
-    wait_for(lambda: page._looks.character == "ada")
+    wait_for(page._who.isVisible)
+    assert chosen(page) == "ada" and page._settings.value("live_character") == "ada"
     assert page._settings.value("puppet") == "ada"
+    wait_for((tmp_path / "puppets" / "ada" / PORTRAIT_FILE).is_file)
     assert page._who.isVisible() and not page._nobody.isVisible()
     press(page._top, "Start")
     wait_for(lambda: word(page) == "Live")
@@ -355,7 +330,7 @@ def test_the_character_can_be_seen_without_another_program(running, live):
     assert preview.isVisible() and preview._small.image is None
     running.resize(900, 580)  # the page in the smallest window
     QTest.qWait(20)
-    assert preview._small.size().toTuple() == (304, 171)
+    assert preview._small.height() == SIZE and preview._small.width() >= SIZE
     assert preview.rect().contains(preview._small.geometry())
     assert running.height() == 580
     live.character_picture = Pixels(16, 9, bytes(16 * 9 * 4))
@@ -382,12 +357,102 @@ def test_nobody_sees_the_character_in_a_minimized_window(running, live):
     preview._large.hide()
 
 
-def test_setting_up_makes_room_for_steering(page, live):
-    assert page._stream.isVisible() and not page._steering.isVisible()
-    assert not page._preview.isVisible()
+def test_the_help_makes_room_once_it_runs(page, live):
+    assert page._stream.isVisible() and page._preview._small._words == NOT_LIVE
     live.now = replace(FRESH, character="ada")
-    wait_for(page._steering.isVisible)
-    assert page._moves.isVisible() and not page._stream.isVisible()
+    wait_for(page._stream.isHidden)
+    page._outputs.help_wanted.emit()
+    assert page._pages.currentIndex() == STREAM_TAB
+
+
+def test_it_says_what_other_programs_receive(running, live):
+    outputs, voice = running._outputs, running._voice
+    wait_for(lambda: outputs._voice.words == "No sound")
+    assert outputs._picture.words == "Sending" and voice._chip.words == "No sound goes out"
+    live.now = replace(live.now, sends_sound=True)
+    wait_for(lambda: outputs._voice.words == "Sending")
+    assert voice._chip.words == "Sound goes out"
+    assert "two separate sources" in running._top._words.text()
+    live.now = None
+    wait_for(lambda: outputs._voice.words == "Off")
+    assert outputs._picture.words == "Off" and voice._chip.words == "Not live"
+
+
+@pytest.mark.parametrize(
+    ("changes", "sound"),
+    [
+        ({"sends_sound": True}, Sound.SENDING),
+        ({"sends_sound": True, "muted": True}, Sound.MUTED),
+        ({"sends_sound": True, "shown": False}, Sound.OFF),
+        ({}, Sound.SILENT),
+    ],
+)
+def test_what_happens_to_the_voice(changes, sound):
+    assert sound_of(replace(FRESH, **changes)) is sound
+    assert sound_of(None) is Sound.OFF
+
+
+def test_the_level_is_only_asked_for_while_it_is_on():
+    work, looks = Background(), []
+    meter = LevelMeter(work, lambda: looks.append(True) or 0.5)
+    meter.show()
+    QTest.qWait(2 * LOOK_EVERY_MS)
+    assert not looks and meter.lit == 0
+    meter.set_on(True)
+    wait_for(lambda: meter.lit == 3)
+    meter.hide()
+    assert meter.lit == 0 and not meter._timer.isActive()
+    meter.close()
+    work.close()
+
+
+def test_the_voice_can_be_muted_and_heard_again(running, live):
+    press(running._voice, "Mute")
+    wait_for(lambda: running._voice._chip.words == "Muted")
+    assert live.now.muted
+    press(running._voice, "Unmute")
+    wait_for(lambda: not live.now.muted)
+
+
+def test_a_voice_preset_is_remembered_and_used_at_once(running, live):
+    choose(running._voice._presets, "Giant")
+    wait_for(lambda: live.now.preset == "giant")
+    assert running._settings.value("live_preset") == "giant"
+    choose(running._voice._presets, "Normal voice")
+    wait_for(lambda: live.now.preset == NORMAL)
+    assert running._settings.value("live_preset") is None
+
+
+def test_a_preset_chosen_before_the_start_is_only_remembered(page, live):
+    choose(page._voice._presets, "Robot")
+    assert page._settings.value("live_preset") == "robot" and not live.asked
+    page.hide()
+    page.show()
+    assert page._voice._presets.currentText() == "Robot"
+
+
+def test_the_hotkeys_card_names_the_keys_and_leads_to_their_page(page):
+    wanted = []
+    page.hotkeys_wanted.connect(lambda: wanted.append(True))
+    assert "off now" in page._hotkeys._words.text()
+    page._settings.change("hotkeys.on", True)
+    page.hide()
+    page.show()
+    assert "Ctrl+Alt+K" in page._hotkeys._words.text()
+    press(page._hotkeys, "Open")
+    assert wanted
+
+
+def test_all_camera_choices_take_the_place_of_the_quick_ones(page):
+    looks = page._looks
+    body = looks._quick["body"]
+    assert body.isVisible() and not looks._everything.isVisible()
+    press(looks, "All camera choices")
+    assert looks._everything.isVisible() and looks._grounds.isVisible()
+    assert not body.isVisible()
+    looks._everything.changed.emit({"body": "full"})
+    press(looks, "Fewer choices")
+    assert body.isVisible() and body.currentText() == "Full body"
 
 
 def test_it_can_come_on_together_with_streamlabs(page, together):
@@ -403,34 +468,33 @@ def test_it_can_come_on_together_with_streamlabs(page, together):
 
 
 def test_a_recording_is_chosen_remembered_and_played(running, live, monkeypatch, tmp_path):
-    file = str(tmp_path / "voice.wav")
+    file, voice = str(tmp_path / "voice.wav"), running._voice
+    live.now = replace(live.now, listening=Listening("microphone"))
+    wait_for(lambda: not voice._back.isVisible())
+    assert not voice._again.isVisible()
     monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *_: (file, ""))
-    press(running._voice, "A recording")
-    press(running._voice, "Listen")  # there is none yet, so it asks for one
+    press(voice, "Play a recording…")
+    wait_for(voice._back.isVisible)
     assert running._settings.value("live_recording") == file
-    assert running._voice._note.text() == "voice.wav"
-    press(running._voice, "Listen")
-    wait_for(lambda: running._voice._is_on)
-    press(running._voice, "Stop listening")
-    wait_for(lambda: not running._voice._is_on)
+    assert "voice.wav" in voice._hears.text()
+    press(voice, "Use the microphone")
+    wait_for(voice._again.isVisible)
+    press(voice, "Play the last one again")
+    wait_for(voice._back.isVisible)
     assert live.asked == [
         ("listening", Listening("recording", file)),
-        ("listening", Listening("nothing")),
+        ("listening", Listening("microphone", None)),
+        ("listening", Listening("recording", file)),
     ]
 
 
 def test_every_microphone_can_be_chosen_and_is_remembered(running, live):
-    press(running._voice, "Microphone")
     offered = running._voice._microphones
-    assert offered.isVisible()
     names = [offered.itemText(place) for place in range(offered.count())]
     assert names == [WINDOWS_CHOICE, "Headset", "Desk"]
     choose(offered, "Desk")
     assert running._settings.value("live_microphone") == "Desk"
-    assert not live.asked  # choosing opens nothing
-    press(running._voice, "Listen")
-    wait_for(lambda: running._voice._is_on)
-    choose(offered, WINDOWS_CHOICE)  # used at once while listening
+    choose(offered, WINDOWS_CHOICE)
     wait_for(lambda: len(live.asked) == 2)
     assert live.asked == [
         ("listening", Listening("microphone", "Desk")),
@@ -439,13 +503,9 @@ def test_every_microphone_can_be_chosen_and_is_remembered(running, live):
     assert running._settings.value("live_microphone") is None
 
 
-def test_another_source_stops_the_listening(running, live):
-    press(running._voice, "Microphone")
-    press(running._voice, "Listen")
-    wait_for(lambda: running._voice._is_on)
-    press(running._voice, "A recording")
-    wait_for(lambda: live.now.listening.to == "nothing")
-    assert running._voice._browse.isVisible()
+def test_a_microphone_chosen_before_the_start_is_only_remembered(page, live):
+    choose(page._voice._microphones, "Desk")
+    assert page._settings.value("live_microphone") == "Desk" and not live.asked
 
 
 def test_an_unplugged_microphone_stays_in_the_list(running, microphones):
@@ -458,7 +518,7 @@ def test_an_unplugged_microphone_stays_in_the_list(running, microphones):
 def test_a_webcam_is_chosen_remembered_and_watched(running, live):
     camera = running._camera
     assert not camera._webcams.isVisible() and not camera._try.isVisible()
-    press(camera, "Webcam")
+    camera._copies.click()
     wait_for(camera._picture.isVisible)
     choose(camera._webcams, "Tripod")
     wait_for(lambda: len(live.asked) == 2)
@@ -468,13 +528,13 @@ def test_a_webcam_is_chosen_remembered_and_watched(running, live):
     ]
     assert running._settings.value("live_camera") == "webcam"
     assert running._settings.value("live_webcam") == "Tripod"
-    press(camera, "Off")
+    camera._copies.click()
     wait_for(lambda: live.now.watching.to == "nothing")
     assert not camera._try.isVisible() and running._settings.value("live_camera") == "nothing"
 
 
 def test_a_camera_chosen_before_the_start_is_only_remembered(page, live):
-    press(page._camera, "Webcam")
+    page._camera._copies.click()
     assert page._settings.value("live_camera") == "webcam" and not live.asked
     assert page._camera._words.text() == START_FIRST
     assert not page._camera._picture.isVisible()
@@ -516,10 +576,13 @@ def test_the_picture_keeps_its_own_shape(size, column, row):
 
 
 def test_the_camera_is_moved_while_live_and_saved_when_let_go(running, live):
-    slider = running._view._sliders["camera_angle"]
+    running._camera._from_here.click()
+    wait_for(lambda: live.asked)
+    live.asked.clear()
+    slider = running._looks._everything._sliders["camera_angle"]
     slider.setSliderDown(True)
     slider.setSliderPosition(20)
-    wait_for(lambda: live.asked == [("change_view", {"camera_angle": 20})])
+    wait_for(lambda: live.asked == [("change_view", {"from_my_camera": False, "camera_angle": 20})])
     assert running._settings.value("live_view.camera_angle") == 0
     slider.setSliderPosition(42)
     slider.setSliderDown(False)
@@ -528,23 +591,37 @@ def test_the_camera_is_moved_while_live_and_saved_when_let_go(running, live):
 
 
 def test_before_the_start_the_camera_is_only_remembered(page, live):
-    page._view._looks.picked.emit("screen")
-    assert page._settings.value("live_view.looks_at") == "screen"
-    assert page._settings.value("live_view.camera_angle") == 35
+    choose(page._looks._quick["camera_moves"], "Gentle")
+    assert page._settings.value("live_view.camera_moves") == "gentle"
     assert not live.asked
 
 
-def test_the_angle_of_the_real_camera_is_taken_over_and_saved(running, live):
+def test_an_angle_is_only_chosen_by_hand_when_the_real_camera_does_not_give_it(page):
+    choices = page._looks._everything
+    assert all(part.isHidden() for part in choices._by_hand)
+    assert not choices._from_yours.isHidden()
+    page._camera._from_here.click()
+    assert not any(part.isHidden() for part in choices._by_hand)
+    assert choices._from_yours.isHidden()
+
+
+def test_the_character_can_be_filmed_from_where_the_real_camera_stands(running, live):
     camera = running._camera
-    live.now = replace(live.now, watching=Watching("webcam", "Laptop"), sees_face=True)
-    wait_for(camera._match.isEnabled)
-    press(camera, "Use my camera's angle")
-    wait_for(lambda: running._view._sliders["camera_angle"].value() == -40)
-    assert running._settings.value("live_view.camera_angle") == -40
+    assert camera._from_here.isChecked() and camera._mirror.isEnabled()
+    running._looks._everything.changed.emit({"camera_angle": 20})
+    assert running._settings.value("live_view.from_my_camera") is False
+    assert camera._mirror.isEnabled() and not camera._from_here.isChecked()
+    camera._from_here.click()
+    assert running._settings.value("live_view.from_my_camera") is True
+    assert running._settings.value("live_view.camera_angle") == 0
+    wait_for(lambda: live.now.view["from_my_camera"])
 
 
 def test_mirror_and_strength_are_saved_and_sent(running, live):
     camera = running._camera
+    camera._from_here.click()
+    wait_for(lambda: live.asked)
+    live.asked.clear()
     camera._mirror.click()
     camera._strength.setValue(30)
     wait_for(lambda: len(live.asked) == 2)
@@ -568,12 +645,20 @@ def test_without_a_webcam_it_says_so_and_waits_for_one(running, live, webcams):
     plugged = webcams.pop()
     webcams.clear()
     camera = running._camera
-    press(camera, "Webcam")
+    camera._copies.click()
     assert camera._no_webcam.isVisible() and not camera._try.isVisible()
     webcams.append(plugged)
     camera._webcams._list_again()
     wait_for(lambda: live.now.watching == Watching("webcam", None))
     assert camera._webcams.isVisible() and not camera._no_webcam.isVisible()
+
+
+def test_the_place_of_the_voice_file_can_be_copied():
+    part = VoiceFile()
+    assert not part.findChildren(QLabel)
+    press(part, "Copy the place of the file")
+    assert QGuiApplication.clipboard().text() == str(VOICE_PAGE)
+    assert part._copy.text() == "Copied"
 
 
 def test_the_lines_for_other_programs_can_be_copied():

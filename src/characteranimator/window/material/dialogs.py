@@ -192,7 +192,9 @@ class _ContentRoom(ScrollArea):
         return self.widget().hasHeightForWidth()
 
     def heightForWidth(self, width: int) -> int:
-        return self.widget().heightForWidth(width)
+        """Never less than what the content needs before it scrolls."""
+        inside = self.widget()
+        return max(inside.heightForWidth(width), inside.minimumSizeHint().height())
 
     def event(self, event: QEvent) -> bool:
         if event.type() == QEvent.Type.LayoutRequest:

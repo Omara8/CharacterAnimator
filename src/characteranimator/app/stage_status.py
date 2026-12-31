@@ -2,7 +2,7 @@
 
 import hashlib
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from enum import Enum
 from pathlib import Path
@@ -33,6 +33,36 @@ class StageStatus:
     state: StageState
     reason: str = ""  # why it is out of date, or what failed
     finished_at: datetime | None = None
+
+
+# The first of these that any step is in decides how far the whole is.
+STATES_BY_WEIGHT = (
+    StageState.FAILED,
+    StageState.NEEDS_APPROVAL,
+    StageState.OUT_OF_DATE,
+    StageState.WAITING,
+)
+
+
+def one_status(name: str, steps: list[StageStatus], problem: str = "") -> StageStatus:
+    """All steps of a layer as one. `problem` is why they could not be read."""
+    if problem:
+        return StageStatus(name, StageState.FAILED, problem)
+    for state in STATES_BY_WEIGHT:
+        found = next((step for step in steps if step.state is state), None)
+        if found:
+            return replace(found, stage=name)
+    finished = [step.finished_at for step in steps if step.finished_at]
+    return StageStatus(name, StageState.DONE, finished_at=max(finished, default=None))
+
+
+def starting_over(steps: list[StageStatus], reason: str) -> list[StageStatus]:
+    """The same steps, but none of them still fits, because of `reason`."""
+    fits = (StageState.DONE, StageState.NEEDS_APPROVAL)
+    return [
+        replace(step, state=StageState.OUT_OF_DATE, reason=reason) if step.state in fits else step
+        for step in steps
+    ]
 
 
 class StageStatusReader:

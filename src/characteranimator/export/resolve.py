@@ -68,6 +68,9 @@ def add_to_open_timeline(app: object, name: str, avatar: Path, voice: Path) -> s
     return ""
 
 
+MEDIA_TYPES = {"video": 1, "audio": 2}  # Resolve then leaves out the file's other half
+
+
 def _add_on_new_track(
     pool: object, timeline: object, kind: str, name: str, file: Path, added: list[tuple[str, int]]
 ) -> str:
@@ -85,6 +88,7 @@ def _add_on_new_track(
         "mediaPoolItem": clips[0],
         "trackIndex": index,
         "recordFrame": timeline.GetStartFrame(),
+        "mediaType": MEDIA_TYPES[kind],
     }
     return "" if pool.AppendToTimeline([clip]) else f"Resolve would not place {file.name}"
 

@@ -11,6 +11,7 @@ class JobRequest:
     """`from_stage` starts again at that step; `only` runs just that step.
 
     `preview` runs what a preview needs, then draws that instead of the full video.
+    `layer` makes only that layer of a video with several characters; none makes all of them.
     """
 
     video: str
@@ -18,6 +19,7 @@ class JobRequest:
     only: str | None = None
     pause_for_approval: bool = False
     preview: bool = False
+    layer: str | None = None
 
 
 @dataclass(frozen=True)
@@ -29,6 +31,24 @@ class Job:
 @dataclass(frozen=True)
 class JobStarted:
     job: Job
+
+
+@dataclass(frozen=True)
+class LayerStarted:
+    """The events of steps that follow belong to this layer."""
+
+    job: Job
+    layer: str
+    number: int  # from 1
+    count: int
+
+
+@dataclass(frozen=True)
+class LayerFinished:
+    job: Job
+    layer: str
+    problem: str = ""  # why it failed; the other layers are still made
+    fix: str = ""
 
 
 @dataclass(frozen=True)
@@ -85,6 +105,8 @@ class JobFailed:
 
 JobEvent = (
     JobStarted
+    | LayerStarted
+    | LayerFinished
     | StageStarted
     | StageProgress
     | StageFinished

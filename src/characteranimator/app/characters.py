@@ -1,11 +1,11 @@
-"""The characters a user has: list, add, rename, remove, and who to credit for each."""
+"""The characters a user has: list, add, rename, remove, their voices, and who to credit."""
 
 import shutil
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from characteranimator.app.credits import Credits
+from characteranimator.app.credits import CREDITS_FILE, Credits
 from characteranimator.app.errors import AppError
 from characteranimator.app.files import copy_file_safely
 from characteranimator.app.json_file import read_json, write_json
@@ -15,8 +15,6 @@ from characteranimator.character_kind import MODEL_FILE, RIG_FILE, CharacterKind
 from characteranimator.core.finding import Finding
 from characteranimator.figure.clip_names import own_moves
 from characteranimator.figure.glb import ModelError
-
-CREDITS_FILE = "character.json"
 
 # Given a .glb file or a puppet folder, says what stops or weakens it as a character.
 CharacterCheck = Callable[[Path], list[Finding]]
@@ -113,6 +111,11 @@ class CharacterLibrary:
             raise AppError("A character needs a name")
         credits = self.credits(character_id)
         self.save_credits(character_id, credits.model_copy(update={"name": name.strip()}))
+
+    def choose_voice(self, character_id: str, voice_id: str | None) -> None:
+        """The voice it has in every video that names no other one. None takes it away."""
+        credits = self.credits(character_id)
+        self.save_credits(character_id, credits.model_copy(update={"voice": voice_id}))
 
     def remove(self, character_id: str) -> Path:
         """Move the character to the `.trash` folder. Returns where it went."""

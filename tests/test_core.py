@@ -411,13 +411,14 @@ def manifest_with(stages, sources=("script.txt",)):
     return {"sources": list(sources), "stages": stages}
 
 
-def test_the_puppet_manifest_has_five_stages():
+def test_the_puppet_manifest_has_six_stages():
     manifest = load_manifest(PROJECT_ROOT / "pipeline_defs" / "puppet_2d.yaml")
     assert [s.name for s in manifest.stages] == [
         "voice",
         "timing",
         "director",
         "render_encode",
+        "sound",
         "export",
     ]
     assert manifest.stages[manifest.index_of("director")].human_approval_default

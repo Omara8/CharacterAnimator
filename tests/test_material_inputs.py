@@ -14,6 +14,7 @@ from PySide6.QtWidgets import QApplication, QButtonGroup, QVBoxLayout, QWidget
 
 from characteranimator.window.icons import Drawing
 from characteranimator.window.material import scheme
+from characteranimator.window.material.checkbox import Checkbox
 from characteranimator.window.material.dropdown import Dropdown
 from characteranimator.window.material.fields import SearchField, TextArea, TextField
 from characteranimator.window.material.menu import Menu
@@ -77,7 +78,7 @@ def has_colour(control: QWidget, colour: str) -> bool:
     return any(image.pixelColor(x, y).name() == colour for x, y in places)
 
 
-@pytest.mark.parametrize("kind", [Switch, RadioButton])
+@pytest.mark.parametrize("kind", [Switch, RadioButton, Checkbox])
 def test_a_tick_is_set_by_mouse_and_by_keyboard(show, kind):
     by_mouse, by_keyboard = kind("Walks in"), kind()
     group = QButtonGroup(exclusive=False)
@@ -97,7 +98,7 @@ def test_a_tick_is_set_by_mouse_and_by_keyboard(show, kind):
     assert by_keyboard.isChecked()
 
 
-@pytest.mark.parametrize("kind", [Switch, RadioButton])
+@pytest.mark.parametrize("kind", [Switch, RadioButton, Checkbox])
 def test_a_tick_set_in_silence_is_painted(show, kind):
     control = kind()
     show(control)

@@ -50,7 +50,16 @@ def page(app, title):
 
 def test_every_screen_and_every_tab_opens(app):
     titles = [screen.title for screen in app._window._screens]
-    assert titles == ["Videos", "Characters", "Live", "Settings", "Health Check"]
+    assert titles == [
+        "Videos",
+        "Characters",
+        "Voices",
+        "Live",
+        "Voice modulation",
+        "Hotkeys",
+        "Health Check",
+        "Settings",
+    ]
     for screen in app._window._screens:
         app._window.open_screen(screen)
     settings = page(app, "Settings")
@@ -78,7 +87,14 @@ def test_without_support_there_is_no_live_screen(app, monkeypatch):
     monkeypatch.setattr(launch, "LIVE_IS_SUPPORTED", False)
     app._replace_window(app._open_main_window)
     titles = [screen.title for screen in app._window._screens]
-    assert titles == ["Videos", "Characters", "Settings", "Health Check"]
+    assert titles == [
+        "Videos",
+        "Characters",
+        "Voices",
+        "Voice modulation",
+        "Health Check",
+        "Settings",
+    ]
 
 
 def test_closing_the_app_leaves_the_live_character_alone(app, live):

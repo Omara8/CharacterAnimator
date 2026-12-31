@@ -9,7 +9,7 @@ from characteranimator.core.stage import Stage, StageContext, StageError, StageR
 from characteranimator.puppet.curves import Curves
 from characteranimator.puppet.renderer import PuppetRenderer
 from characteranimator.puppet.rig import load_rig
-from characteranimator.stages.common import find_tool
+from characteranimator.stages.common import find_tool, forget_finished_sound
 
 
 class PuppetRendererStage(Stage):
@@ -31,6 +31,7 @@ class PuppetRendererStage(Stage):
         renderer = PuppetRenderer(gpu, context.puppet_dir, rig, settings)
         started = time.perf_counter()
         try:
+            forget_finished_sound(context.video_dir)
             command = prores_command(
                 find_tool(context, "ffmpeg"),
                 FrameFormat(settings.width, settings.height, curves.fps),

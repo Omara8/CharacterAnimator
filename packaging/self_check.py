@@ -18,6 +18,7 @@ FILES = (
     "docs/3D_CHARACTER_GUIDE.md",
     "licences/NOTICE.txt",
     "characteranimator/figure/filming.py",
+    "characteranimator/service/voice.html",
 )
 MODULES = (
     "ctranslate2",
@@ -102,8 +103,9 @@ def _libraries() -> str:
 
 
 def _versions() -> str:
-    from characteranimator.app.settings_about import app_version, open_source_parts
+    from characteranimator.app.settings_about import open_source_parts
     from characteranimator.doctor.system import LIBRARIES
+    from characteranimator.version import app_version
 
     for distribution, _module in LIBRARIES:
         metadata.version(distribution)

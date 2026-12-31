@@ -12,15 +12,16 @@ function Get-AppProgram([string]$Project) {
     return Join-Path $Project '.venv\program\CharacterAnimator.exe'
 }
 
-# Also finds a live character that was started without the app.
+# Also finds a live character or hotkeys that run without the app.
 function Assert-NotRunning([string]$Environment) {
     $inside = "$Environment\"
     $running = Get-Process | Where-Object {
         $_.Path -and $_.Path.StartsWith($inside, [StringComparison]::OrdinalIgnoreCase)
     }
     if ($running) {
-        throw ('CharacterAnimator is open, or its live character is. Nothing was changed. ' +
-            'Close both, then run this again.')
+        throw ('CharacterAnimator is open, its live character is, or its hotkeys are on. ' +
+            'Nothing was changed. Close the app and the character, turn the hotkeys off, then run ' +
+            'this again.')
     }
 }
 

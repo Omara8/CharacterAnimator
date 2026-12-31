@@ -23,7 +23,6 @@ class FakeLive:
         self.asked: list[tuple] = []
         self.picture: bytes | None = None  # what its camera sees
         self.character_picture: Pixels | None = None
-        self.matched_angle = -40  # where its camera turns out to be
         self.refusal: AppError | None = None  # given to the next wish
 
     def start(self, character_id: str) -> None:
@@ -47,6 +46,12 @@ class FakeLive:
     def listen(self, to: str, name: str | None = None) -> None:
         self._change("listening", listening=Listening(to, name))
 
+    def use_preset(self, preset_id: str) -> None:
+        self._change("preset", preset=preset_id)
+
+    def mute(self, muted: bool) -> None:
+        self._change("mute", muted=muted)
+
     def watch(self, to: str, name: str | None = None) -> None:
         self._change("watching", watching=Watching(to, name))
 
@@ -59,10 +64,6 @@ class FakeLive:
     def change_view(self, **changes: object) -> None:
         self._note("change_view", changes)
         self.now = replace(self.now, view=self.now.view | changes)
-
-    def match_camera(self) -> None:
-        self._note("match_camera")
-        self.now = replace(self.now, view=self.now.view | {"camera_angle": self.matched_angle})
 
     def camera_picture(self) -> bytes | None:
         self.state()  # refuses while it does not run

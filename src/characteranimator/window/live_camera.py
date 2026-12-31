@@ -17,6 +17,7 @@ from characteranimator.window.get_here import GetHere
 from characteranimator.window.icons import Drawing
 from characteranimator.window.material import scheme
 from characteranimator.window.material.buttons import Look
+from characteranimator.window.material.card import Card
 from characteranimator.window.material.chips import StatusChip
 from characteranimator.window.material.dropdown import Dropdown
 from characteranimator.window.material.painting import rounded, smooth_painter
@@ -28,7 +29,7 @@ from characteranimator.window.material.switch import Switch
 from characteranimator.window.models_work import ModelWork
 from characteranimator.window.phone_guide import PhoneGuide, PhonesFound
 from characteranimator.window.rounded_picture import paint_rounded
-from characteranimator.window.settings_parts import SettingsSaver, card, setting_line
+from characteranimator.window.settings_parts import SettingsSaver, ValueList, setting_line
 from characteranimator.window.theme import Tone
 from characteranimator.window.widgets import button, column, row, text
 
@@ -44,16 +45,20 @@ WEAKEST, STRONGEST = 0.3, 2.0
 SLIDER_WIDTH, STRENGTH_WIDTH = 200, 48
 
 ABOUT = (
-    "The character copies your brows, eyes, smile and head. Your voice still moves its mouth and "
-    "hands."
+    "Face, body, arms, hands and legs: whatever the camera sees. The rest moves by itself. The "
+    "picture stays on this PC, and nothing is recorded."
 )
-PRIVATE = "Your picture stays on this PC. Nothing is recorded."
+SOURCES = {WEBCAM: "Webcam", PHONE: "Android phone"}
+SOURCE_WIDTH = 200
 NO_WEBCAM = "No webcam found. Connect one, and it shows up here by itself."
 START_FIRST = "Press Start to try it."
 SHOW_FIRST = "The character is hidden. Press Show to try it."
 CAMERA_OFF = "The camera is off."
-SEEN = "Sit as you usually do, look straight ahead and press the first button."
-NOT_SEEN = "Look at the camera. More light on your face helps."
+SEEN = (
+    "Hold your head the way that should count as straight ahead, then press the first button. "
+    "The camera can stand anywhere it sees your face."
+)
+NOT_SEEN = "Look at the camera. More light helps. From far away only your body is copied."
 
 
 class WebcamList(Dropdown):
@@ -148,7 +153,7 @@ class LiveCamera(QWidget):
     watch_wanted = Signal(str, object)  # what to watch through, and which one
     follow_wanted = Signal(bool, float)  # like a mirror or not, and how strongly
     straight_wanted = Signal()
-    match_wanted = Signal()  # the character is to be seen from the side this camera is on
+    place_wanted = Signal(bool)  # the character is to be filmed from where this camera stands
 
     def __init__(
         self,
@@ -163,6 +168,7 @@ class LiveCamera(QWidget):
         self._background, self._take_picture = background, take_picture
         now = settings.effective()
         self._kind: str = now.live_camera
+        self._source = WEBCAM if self._kind == NOTHING else self._kind  # kept while it is off
         self._state: LiveState | None = None
         self._waits = False  # the service gets the choice as soon as everything for it is here
         self._is_fetching = False
@@ -172,10 +178,6 @@ class LiveCamera(QWidget):
         self._saver = SettingsSaver(settings)
         self._saver.refused.connect(self._show_refusal)
 
-        self._choice = Segmented({NOTHING: "Off", WEBCAM: "Webcam", PHONE: "Android phone"})
-        self._choice.setAccessibleName("Camera for your face")
-        self._choice.picked.connect(self._use)
-        self._private = text(PRIVATE, "muted", wrap=True)
         self._webcams = WebcamList(now.live_webcam)
         self._webcams.chosen.connect(self._use_webcam)
         self._no_webcam = text(NO_WEBCAM, "muted", wrap=True)
@@ -185,11 +187,10 @@ class LiveCamera(QWidget):
         self._try = self._make_try()
         self._follow = self._make_follow(now.live_mirror, now.live_face_strength)
         self._get = GetHere(
-            work, self._needed, "To see your face", "Downloaded once. It then runs on this PC."
+            work, self._needed, "To see you", "Downloaded once. It then runs on this PC."
         )
         parts = (
-            self._choice,
-            self._private,
+            self._make_choice(),
             self._webcams,
             self._no_webcam,
             self._guide,
@@ -198,7 +199,7 @@ class LiveCamera(QWidget):
             self._follow,
             self._problem,
         )
-        self.setLayout(column(card("Your face", ABOUT, *parts), self._get, gap=12))
+        self.setLayout(column(Card(column(*parts, gap=16)), self._get, gap=12))
         work.changed.connect(self._refresh)
         self._webcams.changed.connect(self._refresh)
         self._guide.changed.connect(self._look_at_needs)
@@ -219,13 +220,16 @@ class LiveCamera(QWidget):
         if watching and watching.to != NOTHING:
             self._waits = self._waits and watching.to == self._kind
             if watching.to != self._kind:
-                self._kind = watching.to
+                self._kind = self._source = watching.to
                 self._get.refresh()
             if watching.to == WEBCAM and watching.name:
                 self._webcams.show_name(watching.name)
             elif watching.to == PHONE and watching.name:
                 self._side_choice = watching.name
         self._refresh()
+
+    def show_place(self, is_from_here: bool) -> None:
+        self._from_here.setChecked(is_from_here)
 
     @property
     def _which(self) -> str | None:
@@ -248,6 +252,22 @@ class LiveCamera(QWidget):
         is_on = state is not None and state.shown and self._kind != NOTHING
         return is_on and state.watching.to == self._kind
 
+    def _make_choice(self) -> QWidget:
+        self._sources = ValueList(SOURCES, "Camera")
+        self._sources.setFixedWidth(SOURCE_WIDTH)
+        self._sources.picked.connect(self._use_source)
+        self._copies = Switch()
+        self._copies.setAccessibleName("Copy me")
+        self._copies.clicked.connect(lambda on: self._use(self._source if on else NOTHING))
+        words = column(text("Copy me", "heading"), text(ABOUT, "faint", wrap=True), gap=4)
+        line = row(gap=12)
+        line.addLayout(words, 1)
+        line.addWidget(self._sources)
+        line.addWidget(self._copies)
+        result = QWidget()
+        result.setLayout(line)
+        return result
+
     def _make_side(self) -> QWidget:
         self._sides = Segmented({"front": "Front", "back": "Back"})
         self._sides.picked.connect(self._use_side)
@@ -261,14 +281,8 @@ class LiveCamera(QWidget):
         self._straight = button(
             "I look straight ahead now", self.straight_wanted.emit, Look.TONAL, Drawing.PERSON
         )
-        self._match = button(
-            "Use my camera's angle", self.match_wanted.emit, Look.TONAL, Drawing.VIDEO
-        )
-        self._match.setAccessibleDescription(
-            "Shows the character from the side your camera stands on."
-        )
         beside = column(self._sees, self._words)
-        for press in (self._turn_on, self._straight, self._match):
+        for press in (self._turn_on, self._straight):
             beside.addWidget(press, 0, Qt.AlignmentFlag.AlignLeft)
         beside.addStretch(1)
         line = row(self._picture, gap=16)
@@ -279,7 +293,13 @@ class LiveCamera(QWidget):
         return result
 
     def _make_follow(self, mirror: bool, strength: float) -> QWidget:
+        self._from_here = Switch("Film the character from where my camera stands")
+        self._from_here.setAccessibleDescription(
+            "Its angle is found by itself, also when you move it. Centered without a camera."
+        )
+        self._from_here.clicked.connect(self._use_place)
         self._mirror = Switch("Move like my mirror image")
+        self._mirror.setAccessibleDescription("On the screen it moves to the same side as you.")
         self._mirror.setChecked(mirror)
         self._mirror.clicked.connect(self._save_mirror)
         self._strength = Slider(round(WEAKEST * STEPS), round(STRONGEST * STEPS))
@@ -295,7 +315,7 @@ class LiveCamera(QWidget):
         self._strength.sliderReleased.connect(lambda: self._save_strength(self._strength.value()))
         line = setting_line("How strongly", "", self._strength_words, self._strength)
         result = QWidget()
-        result.setLayout(column(self._mirror, line))
+        result.setLayout(column(self._from_here, self._mirror, line))
         return result
 
     def _needed(self, _statuses: list[ItemStatus]) -> set[str]:
@@ -304,6 +324,12 @@ class LiveCamera(QWidget):
         if self._kind == WEBCAM:
             return FACE_ITEMS
         return FACE_ITEMS | PHONE_ITEMS | ({ADB_ITEM} if self._guide.lacks_adb else set())
+
+    def _use_source(self, source: str) -> None:
+        """While copying is off, it only counts from when it is turned on."""
+        self._source = source
+        if self._kind != NOTHING:
+            self._use(source)
 
     def _use(self, kind: str) -> None:
         if kind == self._kind:
@@ -334,6 +360,9 @@ class LiveCamera(QWidget):
             self.watch_wanted.emit(NOTHING, None)
         else:
             self.watch_wanted.emit(self._kind, self._which)
+
+    def _use_place(self, is_from_here: bool) -> None:
+        self.place_wanted.emit(is_from_here)
 
     def _save_mirror(self, mirror: bool) -> None:
         self._saver.change("live_mirror", mirror)
@@ -370,8 +399,8 @@ class LiveCamera(QWidget):
         if kind == WEBCAM and self.isVisible():
             self._webcams.look()
         is_usable = self._is_watching or self._can_watch
-        self._choice.choose(kind)
-        self._private.setVisible(kind != NOTHING)
+        self._sources.setCurrentIndex(self._sources.findData(self._source))
+        self._copies.setChecked(kind != NOTHING)
         self._webcams.setVisible(kind == WEBCAM and not self._webcams.is_empty)
         self._no_webcam.setVisible(kind == WEBCAM and self._webcams.is_empty)
         self._guide.setVisible(kind == PHONE)
@@ -384,10 +413,9 @@ class LiveCamera(QWidget):
     def _show_try(self) -> None:
         state, watching = self._state, self._is_watching
         sees_face = watching and state.sees_face
-        for part in (self._picture, self._sees, self._straight, self._match):
+        for part in (self._picture, self._sees, self._straight):
             part.setVisible(watching)
         self._straight.setEnabled(sees_face)
-        self._match.setEnabled(sees_face)
         if sees_face:
             self._sees.show_words("I see your face", Tone.GOOD)
         else:

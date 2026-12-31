@@ -53,6 +53,11 @@ class Drawing(Enum):
     SPEAKER = (
         '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/>'
     )
+    KEYBOARD = (
+        '<rect x="3" y="6" width="18" height="12" rx="2"/>'
+        '<path d="M7 10v.1M10.5 10v.1M14 10v.1M17 10v.1M8 14.5h8"/>'
+    )
+    WAVES = '<path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4"/>'
     PAGE = '<path d="M6 3.5h8l4 4V20.5H6zM9 11h6M9 15h6"/>'
     PALETTE = (
         '<path d="M12 4a8 8 0 1 0 0 16c1.6 0 2-1 1.5-2-.6-1.4.2-2.5 1.7-2.5H17a3 3 0 0 0 3-3C20 '

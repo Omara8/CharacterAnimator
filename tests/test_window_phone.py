@@ -114,6 +114,11 @@ def press(widget, words: str) -> None:
     next(b for b in widget.findChildren(QPushButton) if b.text() == words).click()
 
 
+def use_phone(camera) -> None:
+    camera._sources.picked.emit("phone")
+    camera._copies.click()
+
+
 def test_the_guide_moves_on_with_the_phone(guide):
     assert guide._steps.isVisible() and guide._allow._title.text() == ALLOW
     guide._take(PhonesFound(True, (ASKS,)))
@@ -190,20 +195,20 @@ def test_the_search_keeps_one_adb_and_goes_on_after_a_failure(monkeypatch):
 def test_only_what_is_missing_is_offered(camera, phones):
     assert not camera._get.isVisible()
     phones[0] = PhonesFound(has_adb=False)
-    press(camera, "Android phone")
+    use_phone(camera)
     wait_for(lambda: camera._guide.lacks_adb)
     assert [each.id for each in camera._get._getting] == ["mediapipe-face", "phone-camera", "adb"]
     phones[0] = NOBODY
     camera._guide._look_again()
     wait_for(lambda: not camera._guide.lacks_adb)
     assert [each.id for each in camera._get._getting] == ["mediapipe-face", "phone-camera"]
-    press(camera, "Off")
+    camera._copies.click()
     assert not camera._get.isVisible()
 
 
 def test_the_phone_is_used_as_soon_as_everything_is_ready(camera, phones):
     camera.show_state(FRESH)
-    press(camera, "Android phone")
+    use_phone(camera)
     press(camera._get, camera._get._get.text())
     wait_for(lambda: not camera._get.is_needed)
     assert camera.asked == [("nothing", None)] and not camera._try.isVisible()

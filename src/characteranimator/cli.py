@@ -12,7 +12,7 @@ from characteranimator.app.engine import refuse_unready
 from characteranimator.app.errors import AppError
 from characteranimator.app.settings_store import SettingsStore
 from characteranimator.app.video_context import VideoContexts
-from characteranimator.app.video_file import VideoDetails
+from characteranimator.app.video_file import VideoDetails, read_details
 from characteranimator.character_kind import CharacterKind
 from characteranimator.config import (
     CONFIG_FILE,
@@ -92,6 +92,8 @@ def _runner(video: str, once: VideoDetails, pause: bool) -> Runner:
     console = _Console()
     try:
         video_dir = videos_dir(settings.load(), PROJECT_ROOT) / video
+        if read_details(video_dir).kind == "layered":
+            raise AppError("This video has several characters", "Make it in the app")
         context = contexts.build(video_dir, once)
         refuse_unready(context)
     except AppError as error:

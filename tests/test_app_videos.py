@@ -1,6 +1,8 @@
 import os
 
+import numpy as np
 import pytest
+import soundfile
 
 from characteranimator.app.errors import AppError
 from characteranimator.app.settings_store import SettingsStore
@@ -99,11 +101,14 @@ def made(world):
     return world
 
 
+def record(path, seconds=1.0):
+    soundfile.write(path, np.zeros(round(8000 * seconds)), 8000)
+    return path
+
+
 @pytest.fixture
 def sound(tmp_path):
-    path = tmp_path / "My voice.WAV"
-    path.write_bytes(b"first")
-    return path
+    return record(tmp_path / "My voice.WAV")
 
 
 def touch_later(path):
@@ -189,7 +194,7 @@ def test_copy_has_the_inputs_but_no_results(made, sound):
     copy = made.videos.duplicate("one")
     assert copy.name == "one 2"
     assert copy.details.overrides == {"output": {"fps": 24}}
-    assert copy.recording.read_bytes() == b"first"
+    assert copy.recording.read_bytes() == sound.read_bytes()
     assert made.videos.script("one 2") == "hello"
     assert made.states("one 2") == [StageState.WAITING, StageState.WAITING]
 
@@ -225,18 +230,29 @@ def test_replaced_recording_goes_to_the_trash(world, sound, tmp_path):
     first = world.videos.set_recording("one", sound)
     assert first.name == "recording.wav"
     assert world.videos.set_recording("one", first) == first
-    second = tmp_path / "take2.mp3"
-    second.write_bytes(b"second")
+    second = record(tmp_path / "take2.mp3")
+    content = sound.read_bytes()
     world.videos.set_recording("one", second)
     assert world.videos.get("one").recording == folder / "recording.mp3"
-    assert (folder / ".trash" / "recording.wav").read_bytes() == b"first"
-    assert sound.read_bytes() == b"first"
+    assert (folder / ".trash" / "recording.wav").read_bytes() == content
+    assert (folder / "recording.mp3").read_bytes() == second.read_bytes()
 
 
 def test_other_files_are_no_recording(world, tmp_path):
     world.videos.create("one")
     with pytest.raises(AppError, match=r"notes\.txt cannot be used"):
         world.videos.set_recording("one", tmp_path / "notes.txt")
+
+
+def test_a_broken_recording_is_refused_and_the_old_one_stays(world, sound, tmp_path):
+    world.videos.create("one")
+    first = world.videos.set_recording("one", sound)
+    broken = tmp_path / "broken.wav"
+    broken.write_bytes(b"no sound")
+    for file in (broken, record(tmp_path / "empty.wav", 0)):
+        with pytest.raises(AppError, match="no sound in"):
+            world.videos.set_recording("one", file)
+    assert world.videos.get("one").recording == first
 
 
 def test_own_settings_and_character_win_over_the_general_ones(world):

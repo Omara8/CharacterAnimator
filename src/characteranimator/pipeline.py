@@ -14,6 +14,7 @@ from characteranimator.stages.figure_filming import (
     OverlayFilming,
     SceneFilming,
 )
+from characteranimator.stages.finished_sound import FinishedSound
 from characteranimator.stages.puppet_renderer import PuppetRendererStage
 from characteranimator.stages.timing_analyzer import TimingAnalyzer
 from characteranimator.stages.voice_source import VoiceSource
@@ -30,6 +31,7 @@ def build_registry() -> Registry:
     registry.register("timing_analyzer", TimingAnalyzer)
     registry.register("animation_director", AnimationDirector)
     registry.register("puppet_renderer", PuppetRendererStage)
+    registry.register("finished_sound", FinishedSound)
     registry.register("exporter", Exporter)
     registry.register("acting", Acting)
     registry.register("overlay_filming", OverlayFilming)

@@ -51,6 +51,7 @@ DISTANCE = 4  # between the box and its open list
 GAP = 12
 NARROWEST = 96
 WIDEST = 480
+IS_HEADING = Qt.ItemDataRole.UserRole + 1
 OPENING_KEYS = (Qt.Key.Key_Return, Qt.Key.Key_Enter)
 BOX_ROOM = """
 QComboBox {
@@ -81,6 +82,9 @@ class _Lines(QStyledItemDelegate):
         line: QModelIndex | QPersistentModelIndex,
     ) -> None:
         area = QRectF(option.rect)
+        if line.data(IS_HEADING):
+            self._paint_heading(painter, area, str(line.data()))
+            return
         chosen = line.row() == self._box.currentIndex()
         enabled = bool(option.state & QStyle.StateFlag.State_Enabled)
         words = scheme.ON_SECONDARY_CONTAINER if chosen else scheme.ON_SURFACE
@@ -98,6 +102,14 @@ class _Lines(QStyledItemDelegate):
             top = area.center().y() - ICON / 2
             sign = QRectF(area.right() - SIDE - ICON, top, ICON, ICON)
             draw_drawing(painter, sign, Drawing.TICK, colour)
+        painter.restore()
+
+    def _paint_heading(self, painter: QPainter, area: QRectF, words: str) -> None:
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setOpacity(self._fade.now)
+        room = area.adjusted(SIDE, 0, -SIDE, 0)
+        draw_words(painter, room, words, Type.LABEL, QColor(scheme.PRIMARY))
         painter.restore()
 
 
@@ -179,6 +191,13 @@ class Dropdown(QComboBox):
         self._popup = _Popup(self)
         for change in ("rowsInserted", "rowsRemoved", "dataChanged", "modelReset"):
             getattr(self.model(), change).connect(self.updateGeometry)
+
+    def add_heading(self, words: str) -> None:
+        """A line above a group of others, which cannot be chosen."""
+        self.addItem(words)
+        line = self.model().item(self.count() - 1)
+        line.setData(True, IS_HEADING)
+        line.setEnabled(False)
 
     def sizeHint(self) -> QSize:
         words = (words_width(self.itemText(line), Type.BODY) for line in range(self.count()))

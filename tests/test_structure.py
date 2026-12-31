@@ -45,3 +45,32 @@ def test_no_two_parts_need_each_other():
         if one != other and one in parts.get(other, ())
     }
     assert not pairs
+
+
+def own_names(node: ast.ClassDef) -> set[str]:
+    """The private attributes that a class sets on itself."""
+    return {
+        each.attr
+        for each in ast.walk(node)
+        if isinstance(each, ast.Attribute)
+        and isinstance(each.ctx, ast.Store)
+        and isinstance(each.value, ast.Name)
+        and each.value.id == "self"
+        and each.attr.startswith("_")
+    }
+
+
+def test_no_card_takes_a_private_name_of_the_card_it_builds_on():
+    """Such a name would replace a value that the card paints itself with."""
+    classes = [
+        node
+        for file in (ROOT / "window").rglob("*.py")
+        for node in ast.walk(ast.parse(file.read_text(encoding="utf-8")))
+        if isinstance(node, ast.ClassDef)
+    ]
+    card = own_names(next(node for node in classes if node.name == "Card"))
+    built_on_it = [
+        node for node in classes if "Card" in [getattr(base, "id", "") for base in node.bases]
+    ]
+    assert built_on_it
+    assert not {node.name: names for node in built_on_it if (names := own_names(node) & card)}

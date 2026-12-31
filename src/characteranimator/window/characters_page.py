@@ -1,18 +1,20 @@
-"""The Characters screen: everyone who can appear in a video, and adding someone new."""
+"""The Characters screen: the collection, each one's default voice, and adding someone new."""
 
 from collections.abc import Callable
 from pathlib import Path
 
 from PIL import Image
 from PySide6.QtGui import QImage, QShowEvent
-from PySide6.QtWidgets import QFileDialog, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QVBoxLayout, QWidget
 
 from characteranimator.app.character_choice import CharacterChoice
 from characteranimator.app.characters import Character, CharacterLibrary
 from characteranimator.app.errors import AppError
 from characteranimator.app.portraits import Portraits
+from characteranimator.app.voice_library import VoiceLibrary
+from characteranimator.app.voice_use import VoiceUse
 from characteranimator.window.background import Background
-from characteranimator.window.character_adding import AddCharacterDialog
+from characteranimator.window.character_adding import AddCharacterDialog, choose_character
 from characteranimator.window.character_check_view import CharacterCheckView, NewCharacter
 from characteranimator.window.character_list import CharacterList
 from characteranimator.window.guide_dialog import show_character_guide
@@ -34,6 +36,8 @@ class CharactersPage(QWidget):
         self,
         library: CharacterLibrary,
         choice: CharacterChoice,
+        voices: VoiceLibrary,
+        voice_use: VoiceUse,
         portraits: Portraits,
         draw: Callable[[Path], Image.Image],
         background: Background,
@@ -49,7 +53,7 @@ class CharactersPage(QWidget):
         self._check_number = 0  # the result of any earlier check is not wanted any more
         self._error = Banner("", Tone.BAD)
         self._error.hide()
-        self._list = self._character_list()
+        self._list = self._character_list(voices, voice_use)
         self._working = WorkingView()
         self._working.cancelled.connect(self._cancel_check)
         self._check = CharacterCheckView()
@@ -75,7 +79,7 @@ class CharactersPage(QWidget):
 
     def refresh(self) -> None:
         characters = self._library.all()
-        self._list.show_characters(characters, self._choice.current)
+        self._list.show_characters(characters, self._choice.videos_by_character())
         for character in characters:
             self._draw_portrait(character)
 
@@ -97,15 +101,15 @@ class CharactersPage(QWidget):
         self._work(f"Checking {file.name}…", can_cancel=True)
         self._background.run(lambda: self._examine(file), show, fail)
 
-    def _character_list(self) -> CharacterList:
-        result = CharacterList()
+    def _character_list(self, voices: VoiceLibrary, voice_use: VoiceUse) -> CharacterList:
+        result = CharacterList(voices, voice_use.characters_with)
         result.add.connect(self._add_someone)
         result.browse.connect(self._browse)
         result.dropped.connect(self.check_file)
         result.make_puppet.connect(self.make_puppet)
         result.guide.connect(lambda: show_character_guide(self))
         result.deleted.connect(self._show_deleted)
-        result.use.connect(self._use)
+        result.voice_picked.connect(self._choose_voice)
         result.rename.connect(self._rename)
         result.remove.connect(self._remove)
         result.edit_joints.connect(self._edit_joints)
@@ -126,11 +130,8 @@ class CharactersPage(QWidget):
         dialog.go_on()
 
     def _browse(self) -> None:
-        chosen, _ = QFileDialog.getOpenFileName(
-            self, "Choose a 3D character", filter="3D characters (*.glb)"
-        )
-        if chosen:
-            self.check_file(Path(chosen))
+        if chosen := choose_character(self):
+            self.check_file(chosen)
 
     def _examine(self, file: Path) -> NewCharacter:
         findings = self._library.check_model(file)
@@ -151,10 +152,8 @@ class CharactersPage(QWidget):
         self._working.show_work(words, can_cancel)
         self._views.show_page(self._working)
 
-    def _add(self, file: Path, name: str, use: bool) -> None:
+    def _add(self, file: Path, name: str) -> None:
         def added(character: Character) -> None:
-            if use:
-                self._choice.use(character.id)
             self._show_list()
             self._snackbar.say(f"{character.name} was added")
 
@@ -165,9 +164,8 @@ class CharactersPage(QWidget):
         self._work(f"Adding {name}…", can_cancel=False)
         self._background.run(lambda: self._library.add_model(file, name), added, fail)
 
-    def _use(self, character: Character) -> None:
-        if self._change(lambda: self._choice.use(character.id)):
-            self._snackbar.say(f"{character.name} is now in use")
+    def _choose_voice(self, character: Character, voice: str | None) -> None:
+        self._change(lambda: self._library.choose_voice(character.id, voice))
 
     def _rename(self, character: Character) -> None:
         name = dialogs.ask_text(self, "Rename", "New name", "Rename", character.name)

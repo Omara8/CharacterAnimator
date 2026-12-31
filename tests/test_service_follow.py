@@ -8,8 +8,6 @@ import threading
 import pytest
 
 from characteranimator.app.errors import AppError
-from characteranimator.app.settings_store import SettingsStore
-from characteranimator.service import usual_microphone
 from characteranimator.service.client import SENDER
 from characteranimator.service.follow import follow_while_open
 from characteranimator.service.streamlabs import Streamlabs, StreamlabsGone
@@ -157,44 +155,6 @@ def test_only_the_eye_counts_not_a_move(channel):
     assert not changed.wait(0.3)
     _tell(line, ITEM | {"visible": False})
     assert changed.wait(5)
-
-
-def test_the_microphone_is_the_mic_aux_input(channel, monkeypatch):
-    sources = [
-        {"sourceId": "sound", "type": "wasapi_output_capture", "channel": 1},
-        {"sourceId": "ours", "type": "spout_capture"},
-        {"sourceId": "voice", "type": "wasapi_input_capture", "channel": 3},
-    ]
-    monkeypatch.setitem(ANSWERS, "getSources", sources)
-    monkeypatch.setitem(ANSWERS, "getSettings", {"device_id": "{0.0.1}.{desk}"})
-    assert channel[0].microphone() == "{0.0.1}.{desk}"
-    monkeypatch.setitem(ANSWERS, "getSources", sources[:2])
-    assert channel[0].microphone() is None
-
-
-@pytest.mark.parametrize(
-    ("in_streamlabs", "used"),
-    [
-        ("default", None),
-        ("desk id", "Desk"),
-        ("unplugged id", "Chosen in the app"),
-        (StreamlabsGone, "Chosen in the app"),
-    ],
-)
-def test_streamlabs_decides_the_microphone_while_it_is_open(
-    monkeypatch, tmp_path, in_streamlabs, used
-):
-    class Open(FakeStreamlabs):
-        def microphone(self) -> str:
-            if in_streamlabs is StreamlabsGone:
-                raise StreamlabsGone
-            return in_streamlabs
-
-    settings = SettingsStore(tmp_path / "config.yaml")
-    settings.change("live_microphone", "Chosen in the app")
-    monkeypatch.setattr(usual_microphone, "Streamlabs", Open)
-    monkeypatch.setattr(usual_microphone, "microphones_by_id", lambda: {"desk id": "Desk"})
-    assert usual_microphone.usual_microphone(settings) == used
 
 
 def test_waiting_loads_no_qt_and_no_numpy():

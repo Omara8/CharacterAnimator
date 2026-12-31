@@ -24,7 +24,7 @@ UninstPage instfiles
   ClearErrors
   FileOpen $0 "$INSTDIR\.venv\program\CharacterAnimator.exe" a
   IfErrors 0 +3
-  MessageBox MB_OK "CharacterAnimator is open, or its live character is. Close both, then try again."
+  MessageBox MB_OK "CharacterAnimator is open, its live character is, or its hotkeys are on. Close the app and the character, turn the hotkeys off, then try again."
   Abort
   FileClose $0
 !macroend

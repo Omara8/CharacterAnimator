@@ -13,6 +13,7 @@ from contextlib import suppress
 
 from characteranimator.app.errors import AppError
 from characteranimator.service.client import HOST, LiveClient
+from characteranimator.service.keys_door import held_port
 from characteranimator.service.streamlabs import Streamlabs, StreamlabsGone
 
 PORT = 39171  # held by the one that follows, so that there is only one
@@ -24,13 +25,10 @@ logger = logging.getLogger(__name__)
 
 def follow_streamlabs() -> None:
     """Never returns, except when another one follows already."""
-    with socket.socket() as held:
-        held.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
-        try:
-            held.bind((HOST, PORT))
-        except OSError:
-            return
-        held.listen()
+    held = held_port(PORT)
+    if held is None:
+        return
+    with held:
         threading.Thread(target=_end_when_told, args=(held,), daemon=True).start()
         client = LiveClient()
         while True:

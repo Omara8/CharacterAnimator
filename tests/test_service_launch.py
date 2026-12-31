@@ -57,6 +57,8 @@ def running(client):
         ("move point at you", ("play", "point at you")),
         ("mood happy", ("set_mood", "happy")),
         ("ground clear", ("set_ground", "clear")),
+        ("mute", ("mute", True)),
+        ("unmute", ("mute", False)),
         ("listen nothing", ("listen", "nothing", None)),
         ("listen microphone Desk (USB)", ("listen", "microphone", "Desk (USB)")),
         ("watch webcam Cam (USB)", ("watch", "webcam", "Cam (USB)")),
@@ -67,7 +69,7 @@ def running(client):
         ("view camera_zoom 1.2", ("change_view", ("camera_zoom", 1.2))),
         ("view microphone true", ("change_view", ("microphone", True))),
         ("view looks_at screen", ("change_view", ("looks_at", "screen"))),
-        ("match", ("match_camera",)),
+        ("match", ("change_view", ("from_my_camera", True))),
         ("show", ("show", True)),
         ("hide", ("show", False)),
     ],
@@ -100,6 +102,24 @@ def test_without_a_name_the_choice_made_in_the_app_counts(client, tmp_path, monk
     launch.main(["watch", "webcam"])
     launch.main(["watch", "phone"])
     assert client.asked[1::2] == [("watch", "webcam", None), ("watch", "phone", "front")]
+
+
+def test_a_voice_preset_is_found_by_its_name(client, tmp_path, monkeypatch):
+    monkeypatch.setattr("characteranimator.config.CONFIG_FILE", tmp_path / "config.yaml")
+    launch.main(["preset", "Old", "Radio"])
+    launch.main(["preset", "own 7"])
+    launch.main(["preset"])
+    asked = [words for words in client.asked if words[0] == "use_preset"]
+    assert asked == [("use_preset", "old radio"), ("use_preset", "own 7"), ("use_preset", "normal")]
+
+
+def test_the_hotkeys_do_not_start_the_character(client, monkeypatch):
+    done = []
+    for word in ("keys", "nokeys", "reminder"):
+        monkeypatch.setitem(launch.KEY_COMMANDS, word, lambda word=word: done.append(word))
+        launch.main([word])
+    assert done == ["keys", "nokeys", "reminder"]
+    assert not client.asked
 
 
 def test_the_cameras_own_process_only_looks(client, monkeypatch):

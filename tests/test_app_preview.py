@@ -19,6 +19,7 @@ from characteranimator.core.manifest import load_manifest
 from characteranimator.core.registry import Registry
 from characteranimator.core.stage import Stage, StageError, StageResult
 from characteranimator.pipeline import MANIFESTS
+from characteranimator.sound.effects import READY_PRESETS
 
 STEPS = load_manifest(next(iter(MANIFESTS.values())))
 FILES = {
@@ -112,6 +113,20 @@ def test_a_change_makes_the_preview_old(world, change):
 def test_choosing_where_the_video_goes_keeps_the_preview_current(world):
     world.make()
     world.choices.change("clip", "export.mode", "video")
+    assert world.preview().is_current
+
+
+def test_a_voice_preset_is_heard_in_the_preview(world, monkeypatch):
+    changed = []
+    monkeypatch.setattr(
+        app_preview, "change_voice_in", lambda _context, _film, effects: changed.append(effects)
+    )
+    world.make()
+    assert not changed
+    world.choices.change("clip", "sound.preset", "giant")
+    assert not world.preview().is_current
+    world.make()
+    assert changed == [READY_PRESETS["giant"].effects]
     assert world.preview().is_current
 
 

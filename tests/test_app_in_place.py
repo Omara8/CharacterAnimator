@@ -55,9 +55,9 @@ def test_copied_voices_never_replace_each_other(tmp_path):
 def test_coming_on_together_is_written_and_removed_again(monkeypatch, tmp_path):
     import winreg
 
-    from characteranimator.service import together
+    from characteranimator.service import together, with_windows
 
-    monkeypatch.setattr(together, "program_path", lambda: tmp_path / "CharacterAnimator.exe")
+    monkeypatch.setattr(with_windows, "program_path", lambda: tmp_path / "CharacterAnimator.exe")
     asked = []
     place = rf"Software\CharacterAnimator-test-{uuid.uuid4().hex}"
     one = together.Together(lambda: asked.append("start"), lambda: asked.append("stop"), place)

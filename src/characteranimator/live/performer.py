@@ -2,11 +2,13 @@
 
 import numpy as np
 
-from characteranimator.camera.seen import FaceSeen
+from characteranimator.camera.seen import BodySeen, FaceSeen
 from characteranimator.config import LiveViewSettings, ViewSettings
 from characteranimator.figure.character import Character
 from characteranimator.figure.maths import clamp
 from characteranimator.figure.performance_file import FrameState
+from characteranimator.live import camera_body
+from characteranimator.live.camera_body import CameraBody, Posture
 from characteranimator.live.camera_face import Followed
 from characteranimator.live.face import MOOD_BESIDE_CAMERA, FaceNow, LiveFace
 from characteranimator.live.filming import LiveCamera
@@ -29,7 +31,6 @@ from characteranimator.performance.face import FaceCurves
 from characteranimator.performance.face_shapes import can_talk
 from characteranimator.performance.footsteps import LEFT, RIGHT, plan_ground
 from characteranimator.performance.hands import BY_FACE, CURL, FINGERS, HANDS, PALM, PLACE
-from characteranimator.performance.meaning import Moment
 from characteranimator.performance.mood_bearing import BEARING_S, BEARINGS, UPRIGHT
 from characteranimator.performance.moods import CALM
 from characteranimator.performance.move import BODY_CHANNELS
@@ -51,14 +52,16 @@ DRIFTS = {
 }
 HAND_DRIFT_HZ, HAND_DRIFT = (0.19, 0.23, 0.16), 0.007
 # The head goes no further than this when a gesture comes on top of what a camera sees.
-FOLLOWED_LIMITS = {"head_turn": 0.9, "head_nod": 0.6, "head_tilt": 0.5}
+FOLLOWED_LIMITS = {"head_turn": 0.9, "head_nod": 0.6, "head_tilt": 0.55}
+# What of a bend of the trunk reaches the head, after the neck has made up for some of it.
+TRUNK_CARRIES = {"twist": 0.4, "forward": 0.4, "side": 0.5}
+HEAD_ON_TRUNK = (("head_turn", "twist"), ("head_nod", "forward"), ("head_tilt", "side"))
 FINGER_DRIFT_HZ, FINGER_DRIFT = (0.21, 0.24, 0.27, 0.30), 0.03
 
 
 class LivePerformer:
     """Stands on one spot, in front of a camera that can go round it. Moves and moods come from
-    outside, and from what the words mean when someone passes that on. A face that the user's own
-    camera sees leads the head and the face."""
+    outside. A face that the user's own camera sees leads the head and the face."""
 
     def __init__(self, character: Character, fps: int, seed: int = 0):
         self._fps, self._size, self._frames = fps, character.proportions, 0
@@ -80,9 +83,14 @@ class LivePerformer:
         view_random = np.random.default_rng(seed + 1)
         self._camera = LiveCamera(self._size, fps, view_random)
         self._looking = Looking(self._size, fps, view_random)
+        self._mirror, self._strength = True, 1.0
         self.show_view(LiveViewSettings())
         self._solver = BodySolver(character.skeleton, self._size, self._now)
         self._cloth = Cloth(character.skeleton, self._size, fps)
+        ground = self._now.ground
+        self._stance = {side: ground.feet[side].place[0].copy() for side in SIDES}
+        shoulder = float(character.skeleton.at("LeftUpperArm")[0]) / self._size.arm
+        self._seen_body, self._posture = CameraBody(fps, shoulder), camera_body.NOBODY
         self._own = character.clips
         self._clips = ClipLayer(character.skeleton, character.clips, [])
         self._cloth.settle(self._solver.pose(0))
@@ -111,35 +119,72 @@ class LivePerformer:
         self._face.set_mood(mood)
         self._mood = mood
 
-    def understand(self, moments: tuple[Moment, ...]) -> None:
-        """Act out what was just said."""
-        self._gestures.act_out(moments, self.time)
-
-    def show_view(self, view: ViewSettings) -> None:
+    def show_view(self, view: LiveViewSettings) -> None:
         """The camera glides to a new view; before the first frame it is there at once."""
+        self._view, self._filmed_from = view, None
+        self._follow_face()
+        self._go_to(view)
+
+    def _go_to(self, view: ViewSettings) -> None:
         for part in (self._camera, self._looking):
             part.show(view, self.time, at_once=self._frames == 0)
 
-    @property
-    def camera_angle(self) -> float | None:
-        """Where the camera that sees the user stands, as an angle of the character's camera."""
-        return self._face.camera.camera_angle
+    def _go_to_users_camera(self) -> None:
+        """When the view asks for it and that place is known; otherwise back to the view itself."""
+        place = self._users_camera if self._view.from_my_camera else None
+        if place == self._filmed_from:
+            return
+        view = self._view.filmed_from(*np.degrees(place).tolist()) if place else self._view
+        if place and self._filmed_from:
+            self._camera.keep_up(view)
+        else:
+            self._go_to(view)
+        self._filmed_from = place
 
     def follow(self, mirror: bool, strength: float) -> None:
         """How the character copies a seen face: `strength` 1 moves as far as the person does."""
-        self._face.camera.follow(mirror, strength)
+        self._mirror, self._strength = mirror, strength
+        self._follow_face()
+
+    @property
+    def _users_camera(self) -> tuple[float, float] | None:
+        """Its angle and height. In a mirror it stands on the other side."""
+        place = self._face.camera.camera_place
+        if place is None or not self._mirror:
+            return place
+        angle, height = place
+        return -angle, height
+
+    def _follow_face(self) -> None:
+        self._face.camera.follow(self._mirror, self._strength)
+        self._face.camera.come_round(self._view.from_my_camera)
+
+    def forget_camera(self) -> None:
+        """It is gone or another one: what is straight ahead has to be found out again."""
+        self._face.camera.find_straight()
+        self._seen_body.forget_stance()
 
     def look_straight(self) -> None:
         """What the camera sees now becomes straight ahead, with a relaxed face."""
         self._face.camera.look_straight()
+        self._seen_body.forget_stance()
 
-    def act(self, heard: Heard, seen: FaceSeen | None = None) -> FrameState:
-        """The next frame, after the sound of the last one and with the face seen last."""
+    def act(
+        self, heard: Heard, seen: FaceSeen | None = None, body: BodySeen | None = None
+    ) -> FrameState:
+        """The next frame, after the sound of the last one and with the person seen last."""
         time = self.time
         if heard.is_stressed:
             self._lean_on(time, heard.level)
         nod = self._nod_size * float(pulse(time, self._nod_at, 0.12, 0.42))
         face = self._face.act(time, heard, nod, seen)
+        self._posture = self._seen_body.step(
+            body,
+            self._face.camera.straight,
+            mirror=self._mirror,
+            as_filmed=self._view.from_my_camera,
+        )
+        self._go_to_users_camera()
         self._film(time, heard.is_stressed, face.followed.share)
         self._pose_body(time, nod, face.followed)
         for side in SIDES:
@@ -181,11 +226,30 @@ class LivePerformer:
         self._now.body["twist"][0] += self._looking.chest
         self._now.body["forward"][0] += 0.012 * nod
         self._now.body["head_nod"][0] += 0.055 * nod * (1 - followed.share)
+        self._lead_body(self._posture)
         if followed.share:
             self._lead_head(followed)
 
+    def _lead_body(self, posture: Posture) -> None:
+        """The camera's trunk and legs take the place of the automatic ones."""
+        body, ground = self._now.body, self._now.ground
+        for name, value in posture.trunk.items():
+            body[name][0] += (value - body[name][0]) * posture.trunk_share
+        for name, value in (("sink", posture.sink), ("hip", posture.sideways)):
+            body[name][0] += (value - body[name][0]) * posture.leg_share
+        for side in SIDES:
+            step = posture.steps.get(side, np.zeros(3)) * posture.leg_share
+            ground.feet[side].place[0] = self._stance[side] + step
+
     def _lead_head(self, followed: Followed) -> None:
-        seen = {"head_turn": followed.turn, "head_nod": followed.nod, "head_tilt": followed.tilt}
+        """The seen head is measured against the room, and the trunk already carries a part."""
+        trunk, share = self._posture.trunk, self._posture.trunk_share * followed.share
+        carried = {name: trunk[way] * TRUNK_CARRIES[way] * share for name, way in HEAD_ON_TRUNK}
+        seen = {
+            "head_turn": followed.turn - carried["head_turn"],
+            "head_nod": followed.nod - carried["head_nod"],
+            "head_tilt": followed.tilt - carried["head_tilt"],
+        }
         for name, limit in FOLLOWED_LIMITS.items():
             self._now.body[name][0] = clamp(self._now.body[name][0] + seen[name], -limit, limit)
 
@@ -205,6 +269,9 @@ class LivePerformer:
             hand[axis] += self._drift(first + axis, hertz, HAND_DRIFT, time) * away
         for finger, hertz in enumerate(FINGER_DRIFT_HZ):
             hand[CURL.start + finger] += self._drift(first + 3 + finger, hertz, FINGER_DRIFT, time)
+        share = self._posture.arm_shares[side]
+        if share:
+            hand += (self._posture.arms[side] - hand) * share
         self._now.hands[side][0] = hand
 
     def _show_face(self, face: FaceNow) -> None:
