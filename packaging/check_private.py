@@ -15,6 +15,7 @@ import sys
 import zlib
 from collections.abc import Iterable, Iterator
 from pathlib import Path
+from types import CodeType
 
 ROOT = Path(__file__).parents[1]
 APP = "characteranimator"
@@ -164,8 +165,9 @@ def build_problems(folder: Path) -> Iterator[Problem]:
             yield file.as_posix(), what
         for module, code in packed_modules(data):
             has_code = True
-            look = own_problems if _is_own(module.split(".")) else library_problems
-            for what in sorted(look(code)):
+            is_own = _is_own(module.split("."))
+            found = own_problems(_text_in_code(code)) if is_own else library_problems(code)
+            for what in sorted(found):
                 yield f"{file.as_posix()}: {module}", what
     if not has_code:
         yield str(folder), "the packed Python code was not found, so it could not be checked"
@@ -184,6 +186,28 @@ def packed_modules(data: bytes) -> Iterator[tuple[str, bytes]]:
     while start >= 0:
         yield from _modules_at(data, start)
         start = data.find(PACKED_CODE, start + 1)
+
+
+def _text_in_code(code: bytes) -> bytes:
+    """Every text and name in a compiled module, without the instructions between them, which can
+    look like an address by chance. All of it when it cannot be read."""
+    try:
+        return b"\n".join(_texts(marshal.loads(code)))
+    except (ValueError, TypeError, EOFError):
+        return code
+
+
+def _texts(value: object) -> Iterator[bytes]:
+    if isinstance(value, CodeType):
+        yield from _texts((value.co_filename, value.co_qualname, value.co_names, value.co_consts))
+        yield from _texts((value.co_varnames, value.co_cellvars, value.co_freevars))
+    elif isinstance(value, tuple | frozenset):
+        for part in value:
+            yield from _texts(part)
+    elif isinstance(value, str):
+        yield value.encode("utf-8", "surrogatepass")
+    elif isinstance(value, bytes):
+        yield value
 
 
 def _modules_at(data: bytes, start: int) -> Iterator[tuple[str, bytes]]:

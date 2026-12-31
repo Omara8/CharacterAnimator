@@ -23,11 +23,11 @@ PRIVATE = {
 }
 
 
-def packed(**modules: str) -> bytes:
+def packed(**modules: object) -> bytes:
     """A program with these modules inside, put together the way PyInstaller does it."""
     body, listed = b"", [("a_folder", (check.PACKAGE_FOLDER, 17, 0))]
-    for name, text in modules.items():
-        code = zlib.compress(marshal.dumps(text))
+    for name, content in modules.items():
+        code = zlib.compress(marshal.dumps(content))
         listed.append((name.replace("__", "."), (0, 17 + len(body), len(code))))
         body += code
     header = check.PACKED_CODE + b"\0" * 4 + struct.pack("!i", 17 + len(body))
@@ -99,6 +99,33 @@ def test_the_code_inside_a_program_is_read(build):
     assert list(check.build_problems(build)) == [
         ("Program.exe: characteranimator.cli", "an email address")
     ]
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        f"def write():\n    return {ADDRESS!r}",
+        f"def write():\n    return {ADDRESS.encode()!r}",
+        f'def write():\n    """Ask {ADDRESS}."""',
+        f"class Letter:\n    def write(self, to=({ADDRESS!r}, 1)):\n        return to",
+        f"def write(to):\n    return to in {{{ADDRESS!r}, 'nobody'}}",
+        f"def write(to):\n    return f'{{to}} or {ADDRESS}'",
+    ],
+)
+def test_an_address_is_found_wherever_the_code_keeps_it(build, source):
+    code = compile(source, "letter.py", "exec")
+    (build / "Program.exe").write_bytes(packed(characteranimator__letter=code))
+    assert list(check.build_problems(build)) == [
+        ("Program.exe: characteranimator.letter", "an email address")
+    ]
+
+
+def test_instructions_that_look_like_an_address_are_not_one(build):
+    code = compile("def write():\n    return 1", "letter.py", "exec")
+    code = code.replace(co_linetable=ADDRESS.encode())
+    assert check.own_problems(marshal.dumps(code))
+    (build / "Program.exe").write_bytes(packed(characteranimator__letter=code))
+    assert list(check.build_problems(build)) == []
 
 
 def test_a_program_that_cannot_be_read_is_not_called_clean(build):
