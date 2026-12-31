@@ -58,3 +58,21 @@ def no_waiting_for_movement(monkeypatch):
         from characteranimator.window.material.motion import Motion
 
         monkeypatch.setattr(Motion, "is_on", False)
+
+
+@pytest.fixture(autouse=True)
+def no_windows_left_over():
+    """Windows that a test opened go when it ends. Otherwise thousands of them slow down whatever
+    changes the look of all."""
+    qt = sys.modules.get("PySide6.QtWidgets")
+    earlier = set(qt.QApplication.topLevelWidgets()) if qt else set()
+    yield
+    qt = sys.modules.get("PySide6.QtWidgets")
+    if not qt or not qt.QApplication.instance():
+        return
+    from PySide6.QtCore import QEvent
+
+    for window in set(qt.QApplication.topLevelWidgets()) - earlier:
+        if window.parent() is None:
+            window.deleteLater()
+    qt.QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)

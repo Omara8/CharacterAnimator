@@ -4,6 +4,8 @@ param(
     [string]$Project = (Split-Path -Parent $PSScriptRoot),
     [string[]]$ShortcutFolders = @(
         [Environment]::GetFolderPath('Programs'), [Environment]::GetFolderPath('Desktop')),
+    # What Windows starts at every sign-in.
+    [string]$StartKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run',
     [switch]$DryRun,  # only say what would be done
     [switch]$Yes      # do not ask
 )
@@ -22,9 +24,9 @@ function Get-OwnShortcuts([string]$Environment) {
     }
 }
 
-# What Windows starts from this copy of the app at every sign-in.
-$StartKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+# Only what starts this copy of the app. A new Windows account may have no list at all.
 function Remove-OwnStarts([string]$Environment) {
+    if (-not (Test-Path -LiteralPath $StartKey)) { return }
     foreach ($name in 'CharacterAnimator Live', 'CharacterAnimator Hotkeys') {
         $command = (Get-Item -LiteralPath $StartKey).GetValue($name)
         if ($command -and $command.StartsWith(

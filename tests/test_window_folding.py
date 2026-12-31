@@ -14,6 +14,7 @@ from characteranimator.window.folding import Fold, Notice
 from characteranimator.window.material.motion import Motion
 from characteranimator.window.theme import Tone
 from characteranimator.window.widgets import column
+from motions import steps_of
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -40,10 +41,8 @@ def page(monkeypatch):
 def test_what_stands_below_glides_and_never_jumps(page):
     assert page.below.y() == 110
     page.fold.set_open(False)
-    places = [page.below.y()]
-    while not page.fold.isHidden() and len(places) < 200:
-        QTest.qWait(10)
-        places.append(page.below.y())
+    places = [page.below.y()] + [page.below.y() for _ in steps_of(page.fold._part)]
+    assert page.fold.isHidden()
     assert places == sorted(places, reverse=True)
     assert places[-1] == 0
     assert any(0 < place < 110 for place in places)

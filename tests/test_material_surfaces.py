@@ -30,6 +30,7 @@ from characteranimator.window.material.scheme import Type
 from characteranimator.window.material.scroll import ScrollArea
 from characteranimator.window.material.snackbar import Snackbar
 from characteranimator.window.theme import Tone
+from motions import steps_of
 
 LEFT = Qt.MouseButton.LeftButton
 
@@ -203,7 +204,8 @@ def test_wheel_steps_glide_and_add_up(window):
     bar.valueChanged.connect(seen.append)
     assert turn_wheel(area.viewport(), -120)
     turn_wheel(area.viewport(), -120)
-    QTest.qWait(300)
+    for _ in steps_of(bar._way):
+        pass
     assert bar.value() == 2 * step
     assert seen == sorted(seen)
     assert len(seen) > 2

@@ -6,11 +6,15 @@ import shutil
 import subprocess
 import sys
 import tomllib
+from contextlib import suppress
 from pathlib import Path
 
 import pytest
 
 from characteranimator.core.processes import NO_WINDOW
+
+if sys.platform == "win32":
+    import winreg
 
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="Windows setup scripts")
 
@@ -97,6 +101,15 @@ def places(project):
     return ["-Project", str(project), "-ShortcutFolders", str(shortcuts)]
 
 
+@pytest.fixture
+def start_key():
+    """A list of its own of what Windows starts, which is not there yet."""
+    name = rf"Software\CharacterAnimator test {os.getpid()}"
+    yield name
+    with suppress(FileNotFoundError):
+        winreg.DeleteKey(winreg.HKEY_CURRENT_USER, name)
+
+
 def files_in(folder: Path) -> set[Path]:
     return {file for file in folder.rglob("*") if file.is_file()}
 
@@ -110,7 +123,7 @@ def test_a_trial_says_what_would_happen_and_changes_nothing(project, places):
     assert files_in(project.parent) == before
 
 
-def test_install_twice_then_remove_keeps_everything_personal(project, places):
+def test_install_twice_then_remove_keeps_everything_personal(project, places, start_key):
     before = files_in(project.parent)
     shortcut = project.parent / "shortcuts" / "CharacterAnimator.lnk"
     code, words = run("install.ps1", *places, "-Yes")
@@ -131,10 +144,25 @@ def test_install_twice_then_remove_keeps_everything_personal(project, places):
     assert code == 0, words
     assert shortcut.is_file()
 
-    code, words = run("uninstall.ps1", *places, "-Yes")
+    code, words = run("uninstall.ps1", *places, "-StartKey", rf"HKCU:\{start_key}", "-Yes")
     assert code == 0, words
     assert not (project / ".venv").exists()
     assert files_in(project.parent) == before
+
+
+def test_removing_ends_only_the_starts_of_this_copy(project, places, start_key):
+    code, words = run("install.ps1", *places, "-Yes")
+    assert code == 0, words
+    own = f'"{project}\\.venv\\program\\CharacterAnimator.exe" live hotkeys'
+    other = '"C:\\Other\\.venv\\program\\CharacterAnimator.exe" live follow'
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, start_key) as key:
+        winreg.SetValueEx(key, "CharacterAnimator Hotkeys", 0, winreg.REG_SZ, own)
+        winreg.SetValueEx(key, "CharacterAnimator Live", 0, winreg.REG_SZ, other)
+    code, words = run("uninstall.ps1", *places, "-StartKey", rf"HKCU:\{start_key}", "-Yes")
+    assert code == 0, words
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, start_key) as key:
+        assert winreg.EnumValue(key, 0)[:2] == ("CharacterAnimator Live", other)
+        assert winreg.QueryInfoKey(key)[1] == 1
 
 
 def test_nothing_is_changed_while_the_program_runs(project, places):
